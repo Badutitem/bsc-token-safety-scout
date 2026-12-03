@@ -31,6 +31,7 @@
   .verdict.trusted, .verdict.go { color: #4ade80; }
   .verdict.refused, .verdict.block { color: #f87171; }
   .verdict.caution { color: #fbbf24; }
+  .verdict.cannot { color: #fbbf24; }
   .verdict .sub2 { display: block; font-size: .85rem; font-weight: 400; color: #9aa3af; }
   ul.checks { list-style: none; margin: 12px 0 0; padding: 0; }
   ul.checks li { padding: 7px 0 7px 28px; position: relative; border-top: 1px solid #232833; font-size: .92rem; }
@@ -67,19 +68,21 @@
       <p class="tagline">AI SECURITY AGENT</p>
     </div>
   </div>
-  <p class="sub">Verify the agent before you trust the call. One check, two questions answered: is the caller real, and is the token safe?</p>
+  <p class="sub">Verify the agent before you trust the call. One check, two questions answered: is the caller real, and is the token safe? Tokens on Ethereum, Base, Arbitrum, BSC and Concordium — the chain is detected automatically.</p>
 
   <div class="banner"><b>Concordium testnet.</b> This page checks a testnet registration. Testnet identities are mock &mdash; a valid badge here proves a testnet registration, not a real verified human. Nothing on this page moves funds, asks for keys, or takes payment. You paste one thing; every check runs by itself.</div>
 
   <form id="checkForm">
-    <label for="input">Paste an agent badge or a BSC token address</label>
-    <input type="text" id="input" value="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" spellcheck="false" autocomplete="off" placeholder="Badge, or 0x… token address">
+    <label for="input">Paste an agent badge or a token address</label>
+    <input type="text" id="input" value="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" spellcheck="false" autocomplete="off" placeholder="Badge, 0x… token address, or &lt;index,subindex&gt; on Concordium">
     <div class="examples">
-      <button type="button" data-example="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c">Try: WBNB token</button>
+      <button type="button" data-example="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c">Try: WBNB token (BSC)</button>
+      <button type="button" data-example="0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48">Try: USDC (Ethereum)</button>
+      <button type="button" data-example="&lt;9354,0&gt;">Try: wCCD (Concordium)</button>
       <button type="button" data-example="JyP9Wyvf6eH86fGqyhfK4">Try: our agent&rsquo;s badge</button>
       <button type="button" data-example="JyP9TtQC3HCNrTYR3sc2T">Try: dead-card agent</button>
     </div>
-    <p class="muted" style="margin:8px 0 0">A token address also verifies this Scout&rsquo;s own badge automatically. A badge checks that agent. No wallet, no signing, nothing else to do.</p>
+    <p class="muted" style="margin:8px 0 0">A token address also verifies this Scout&rsquo;s own badge automatically. A badge checks that agent. Paste a 0x address for Ethereum, Base, Arbitrum or BSC — the chain is detected for you — or a &lt;index,subindex&gt; contract address for a Concordium CIS-2 token. No wallet, no signing, nothing else to do.</p>
 
     <button class="primary" type="submit" id="checkBtn">Check</button>
   </form>
@@ -98,7 +101,7 @@
       <li><b>Card hash matches.</b> The Agent Card served at the agent&rsquo;s URL is hashed (SHA-256) <i>in your browser</i> and must equal the on-chain <span class="mono">metadata_hash</span>. A changed or dead card is refused.</li>
       <li><b>Payout guard.</b> The payout address declared in the served card must equal the agent&rsquo;s on-chain wallet. A card that pays someone else is refused &mdash; this is what stops a copycat reusing the card.</li>
     </ol>
-    <p class="muted">The verdict is TRUSTED only if every check that could run passes. A check that could not be performed is a refusal, never a pass. The token scan is a separate verdict from the Scout&rsquo;s five checks (Sourcify source, pool reality on DexScreener + GeckoTerminal, on-chain reads, danger signals, GoPlus). A check the Scout could not perform is reported as not verified, never passed.</p>
+    <p class="muted">The verdict is TRUSTED only if every check that could run passes. A check that could not be performed is a refusal, never a pass. The token scan is a separate verdict from the Scout&rsquo;s checks (Sourcify source, pool reality on DexScreener + GeckoTerminal, on-chain reads, danger signals, GoPlus) on Ethereum, Base, Arbitrum and BSC — the chain is detected automatically from the address, never guessed from the wrong chain. A Concordium token (&lt;index,subindex&gt;) is checked against CCDScan instead: contract existence, CIS-2 token metadata and total supply. No pool, liquidity or honeypot signal is checkable on Concordium, so a Concordium verdict is CAUTION at best, never GO. A check the Scout could not perform is reported as not verified, never passed.</p>
   </details>
 
   <div class="links">
@@ -112,8 +115,9 @@
 "use strict";
 /* seere — verify page.
  * Principle: if the agent can do the work, the user does nothing technical.
- * One input (a badge OR a BSC token address). No wallet, no signing, no CLI,
- * no hash copying. Everything below runs automatically in the browser.
+ * One input (a badge OR a token address). No wallet, no signing, no CLI,
+ * no hash copying, no chain picker — the chain is detected server-side.
+ * Everything below runs automatically in the browser.
  *
  * Badge verification mirrors early-prep/verify_badge.py exactly:
  *   1. check-badge (owner, status, card-hash verdict from the service)
@@ -208,10 +212,13 @@
 
   function isTokenAddress(s) { return /^0x[0-9a-fA-F]{40}$/.test(s || ""); }
 
+  function isCCDAddress(s) { return /^<\d+,\d+>$/.test(s || ""); }
+
   function detectInput(raw) {
     var s = (raw || "").trim();
     if (!s) return { kind: "empty" };
     if (isTokenAddress(s)) return { kind: "token", token: s, badge: SCOUT_BADGE };
+    if (isCCDAddress(s)) return { kind: "token", token: s, badge: SCOUT_BADGE };
     if (/^[0-9a-zA-Z]{20,}$/.test(s)) return { kind: "badge", badge: s, token: null };
     return { kind: "invalid", raw: s };
   }
@@ -329,8 +336,8 @@
   }
 
   async function scanToken(address) {
-    if (!isTokenAddress(address)) {
-      return { error: "not a BSC contract address (expected 0x + 40 hex chars)", address: address };
+    if (!isTokenAddress(address) && !isCCDAddress(address)) {
+      return { error: "not a token address (expected 0x + 40 hex chars, or a Concordium contract <index,subindex>)", address: address };
     }
     try {
       var report = await fetchJson(SCAN_BASE + "/scan?address=" + encodeURIComponent(address));
@@ -342,8 +349,8 @@
 
   async function runCheck(input) {
     var detected = typeof input === "string" ? detectInput(input) : input;
-    if (!detected || detected.kind === "empty") return { error: "Paste an agent badge or a BSC token address first.", detected: detected };
-    if (detected.kind === "invalid") return { error: "That is neither a badge nor a BSC token address (expected 0x + 40 hex chars).", detected: detected };
+    if (!detected || detected.kind === "empty") return { error: "Paste an agent badge or a token address first.", detected: detected };
+    if (detected.kind === "invalid") return { error: "That is neither a badge nor a token address (expected a 0x address, or a Concordium contract <index,subindex>).", detected: detected };
     var badgeRes = await checkBadge(detected.badge, detected.payTo || "");
     var tokenRes = detected.token ? await scanToken(detected.token) : null;
     return { badge: badgeRes, token: tokenRes, detected: detected };
@@ -395,25 +402,34 @@
   function renderToken(res) {
     var html;
     if (!res) {
-      html = '<p class="muted">No token pasted — paste a BSC token address in the same box to scan it too.</p>';
+      html = '<p class="muted">No token pasted — paste a token address in the same box to scan it too.</p>';
     } else if (res.error) {
-      html = '<p class="verdict refused">CANNOT BE CHECKED<span class="sub2">' + esc(res.address || "") + " · BSC</span></p><p>The scan service did not answer, so this token cannot be checked right now.</p>";
+      html = '<p class="verdict refused">CANNOT BE CHECKED<span class="sub2">' + esc(res.address || "") + "</span></p><p>The scan service did not answer, so this token cannot be checked right now.</p>";
     } else {
       var r = res.report;
       var v = (r.verdict || "UNKNOWN").toUpperCase();
-      var vcls = v === "GO" ? "go" : (v === "BLOCK" ? "block" : (v === "CAUTION" ? "caution" : ""));
+      var vcls = v === "GO" ? "go" : (v === "BLOCK" ? "block" : (v === "CAUTION" ? "caution" : (v === "CANNOT_VERIFY" ? "cannot" : "")));
+      var shown = v === "CANNOT_VERIFY" ? "CANNOT BE CHECKED" : v;
       var name = (r.token && r.token.name) || "Unknown token";
       var sym = (r.token && r.token.symbol) || "";
-      html = '<p class="verdict ' + vcls + '">' + esc(v) + '<span class="sub2">' + esc(name) + (sym ? " (" + esc(sym) + ")" : "") + " · " + esc(r.address || "") + " · BSC</span></p>";
+      var chainLabel = r.chain_name || "chain unknown";
+      html = '<p class="verdict ' + vcls + '">' + esc(shown) + '<span class="sub2">' + esc(name) + (sym ? " (" + esc(sym) + ")" : "") + " · " + esc(r.address || "") + " · " + esc(chainLabel) + "</span></p>";
       if (r.reasons && r.reasons.length) {
         html += '<ul class="reasons">';
         r.reasons.forEach(function (reason) { html += "<li>" + esc(reason) + "</li>"; });
         html += "</ul>";
       }
-      html += '<div class="row" style="margin-top:12px"><div class="kv"><b>Source:</b> ' + esc((r.verification && r.verification.status) || "unknown") + ' (Sourcify)</div>' +
-        '<div class="kv"><b>Pool:</b> ' + (r.pools && r.pools.exists ? "exists" : "none found") +
-        (r.pools && r.pools.liquidity_usd != null ? " · $" + Number(r.pools.liquidity_usd).toLocaleString("en-US", { maximumFractionDigits: 0 }) + " liquidity" : "") + "</div>" +
-        '<div class="kv"><b>GoPlus honeypot:</b> ' + (r.goplus ? (r.goplus.is_honeypot ? "YES — flagged" : "not flagged") : "unknown") + "</div></div>";
+      var sourceLabel = (r.verification && r.verification.source) || "Sourcify";
+      var poolText;
+      if (r.pools && r.pools.exists == null) poolText = "not checkable on this chain";
+      else poolText = (r.pools && r.pools.exists ? "exists" : "none found") +
+        (r.pools && r.pools.liquidity_usd != null ? " · $" + Number(r.pools.liquidity_usd).toLocaleString("en-US", { maximumFractionDigits: 0 }) + " liquidity" : "");
+      var goplusText;
+      if (r.chain === "ccd") goplusText = "not covered on this chain";
+      else goplusText = (r.goplus ? (r.goplus.is_honeypot ? "YES — flagged" : "not flagged") : "unknown");
+      html += '<div class="row" style="margin-top:12px"><div class="kv"><b>Source:</b> ' + esc((r.verification && r.verification.status) || "unknown") + " (" + esc(sourceLabel) + ")</div>" +
+        '<div class="kv"><b>Pool:</b> ' + esc(poolText) + "</div>" +
+        '<div class="kv"><b>GoPlus honeypot:</b> ' + esc(goplusText) + "</div></div>";
       if (r.not_verified && r.not_verified.length) {
         html += '<p class="muted" style="margin-top:10px">Not verified (reported, never silently passed):</p><ul class="reasons">';
         r.not_verified.forEach(function (nv) { html += "<li>" + esc(nv) + "</li>"; });

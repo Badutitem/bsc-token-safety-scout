@@ -4,6 +4,9 @@
   GET  /health          -> {"status": "ok"}
   POST /scan            -> JSON report for {"address": "0x..."}
   GET  /scan?address=0x...  (convenience, same report)
+  (optional "chain": 1 | 8453 | 42161 | 56 | eth | base | arbitrum | bsc;
+   when absent the chain is auto-detected server-side. A Concordium
+   contract <index,subindex> takes the CCD leg instead.)
   GET  /verify.html      -> the one-page verifier (static file, repo root)
   GET  /seere-logo.jpg   -> product logo (static file, repo root)
   GET  /seere-banner.jpg -> product banner (static file, repo root)
@@ -88,7 +91,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if route == "/scan":
             address = (parse_qs(parsed.query).get("address") or [None])[0]
-            self._scan(address)
+            chain = (parse_qs(parsed.query).get("chain") or [None])[0]
+            self._scan(address, chain)
             return
         self._send_json(404, {"error": "not found",
                               "routes": ["GET /health",
@@ -109,14 +113,14 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "body must be JSON "
                                            "{\"address\": \"0x...\"}"})
             return
-        self._scan(payload.get("address"))
+        self._scan(payload.get("address"), payload.get("chain"))
 
-    def _scan(self, address):
+    def _scan(self, address, chain=None):
         if not address:
             self._send_json(400, {"error": "missing 'address'"})
             return
         try:
-            report = scout.scan(address)
+            report = scout.scan(address, chain=chain)
         except ValueError as exc:
             self._send_json(400, {"error": str(exc)})
             return

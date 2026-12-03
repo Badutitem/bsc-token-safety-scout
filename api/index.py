@@ -6,6 +6,9 @@ Same behaviour as server.py, exposed as a WSGI app:
   GET  /health               -> {"status": "ok", ...}
   GET  /scan?address=0x...   -> JSON verdict report
   POST /scan {"address": "0x..."} -> JSON verdict report
+  (optional "chain": 1 | 8453 | 42161 | 56 | eth | base | arbitrum | bsc;
+   when absent the chain is auto-detected server-side. A Concordium
+   contract <index,subindex> takes the CCD leg instead.)
   GET  /verify.html          -> the one-page verifier (static file served
                                 from the repo root; Vercel does not serve
                                 static files for this project, so the
@@ -64,11 +67,11 @@ def _serve_verify(start_response):
         return _respond(start_response, 404, {"error": "not found"})
 
 
-def _scan(start_response, address):
+def _scan(start_response, address, chain=None):
     if not address:
         return _respond(start_response, 400, {"error": "missing 'address'"})
     try:
-        report = scout.scan(address)
+        report = scout.scan(address, chain=chain)
     except ValueError as exc:
         return _respond(start_response, 400, {"error": str(exc)})
     except Exception as exc:  # never leak a stack trace to clients
@@ -113,7 +116,8 @@ def app(environ, start_response):
             from urllib.parse import parse_qs
             qs = parse_qs(environ.get("QUERY_STRING", ""))
             address = (qs.get("address") or [None])[0]
-            return _scan(start_response, address)
+            chain = (qs.get("chain") or [None])[0]
+            return _scan(start_response, address, chain)
         if method == "POST":
             try:
                 length = int(environ.get("CONTENT_LENGTH") or 0)
@@ -122,7 +126,8 @@ def app(environ, start_response):
             except Exception:
                 return _respond(start_response, 400, {
                     "error": "body must be JSON {\"address\": \"0x...\"}"})
-            return _scan(start_response, payload.get("address"))
+            return _scan(start_response, payload.get("address"),
+                         payload.get("chain"))
         return _respond(start_response, 405, {"error": "GET or POST only"})
 
     return _respond(start_response, 404, {"error": "not found"})

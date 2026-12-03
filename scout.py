@@ -1,16 +1,31 @@
 #!/usr/bin/env python3
-"""BSC Token-Safety Scout.
+"""seere — multi-chain token-safety scan.
 
-Input : a BSC (chain 56) token contract address.
-Output: a structured safety report + a GO / CAUTION / BLOCK verdict.
+Input : an EVM token contract address (0x + 40 hex) on Ethereum, Base,
+        Arbitrum or BSC — or a Concordium CIS-2 contract address
+        (<index,subindex>).
+Output: a structured safety report + a GO / CAUTION / BLOCK verdict
+        (or CANNOT_VERIFY when the token cannot be found on any chain).
 
-Checks (all free public sources, no API keys):
+Checks, EVM (all free public sources, no API keys):
   1. Sourcify contract verification status (+ source, when verified)
   2. Pool existence / liquidity / 24h volume on DexScreener AND GeckoTerminal
-  3. On-chain reads via a BSC public RPC (name, symbol, decimals, supply, owner)
+  3. On-chain reads via a public RPC (name, symbol, decimals, supply, owner)
   4. Danger-signal scan: source scan when verified, bytecode selector scan
      when unverified; EIP-1967 proxy slot probe
   5. GoPlus token security API (bonus source; failures are reported, not fatal)
+
+Checks, Concordium (CCDScan public GraphQL, no keys):
+  1. Contract exists on mainnet (<index,subindex>)
+  2. CIS-2 token exists in the contract + metadata (name/symbol/decimals)
+  3. Total supply from the indexer
+  No pool, liquidity, honeypot or source-verification signal is checkable
+  on Concordium — a CCD verdict can never be GO, only CAUTION at best.
+
+Chain detection (EVM): the user pastes one address; the chain is detected
+server-side — DexScreener pairs by liquidity, then GoPlus presence, then
+contract-code existence. If no chain can be established, the result is
+CANNOT_VERIFY, never a verdict from the wrong chain.
 
 Standard library only. Deterministic: same input -> same report shape.
 """
@@ -22,17 +37,65 @@ import time
 import urllib.error
 import urllib.request
 
-CHAIN_ID = 56
-RPC_URL = "https://bsc-dataseed.bnbchain.org"
-SOURCIFY_URL = "https://sourcify.dev/server/v2/contract/56/{addr}"
+# ---------------------------------------------------------------------------
+# Chain table (EVM). Only free public endpoints, no API keys. Each chain has
+# two public RPCs: the second is tried only if the first fails outright.
+# ---------------------------------------------------------------------------
+
+CHAINS = {
+    1: {
+        "key": "eth",
+        "name": "Ethereum",
+        "rpcs": ["https://ethereum.publicnode.com",
+                 "https://eth.drpc.org"],
+        "sourcify": 1,
+        "geckoterminal": "eth",
+        "goplus": 1,
+        "dexscreener": "ethereum",
+    },
+    8453: {
+        "key": "base",
+        "name": "Base",
+        "rpcs": ["https://mainnet.base.org",
+                 "https://base.publicnode.com"],
+        "sourcify": 8453,
+        "geckoterminal": "base",
+        "goplus": 8453,
+        "dexscreener": "base",
+    },
+    42161: {
+        "key": "arbitrum",
+        "name": "Arbitrum One",
+        "rpcs": ["https://arb1.arbitrum.io/rpc",
+                 "https://arbitrum.publicnode.com"],
+        "sourcify": 42161,
+        "geckoterminal": "arbitrum",
+        "goplus": 42161,
+        "dexscreener": "arbitrum",
+    },
+    56: {
+        "key": "bsc",
+        "name": "BSC (BNB Smart Chain)",
+        "rpcs": ["https://bsc-dataseed.bnbchain.org",
+                 "https://bsc.publicnode.com"],
+        "sourcify": 56,
+        "geckoterminal": "bsc",
+        "goplus": 56,
+        "dexscreener": "bsc",
+    },
+}
+
+# Detection order = the user-approved chain priority: ETH, Base, Arbitrum, BSC.
+DETECT_ORDER = [1, 8453, 42161, 56]
+
+CHAIN_ALIASES = {
+    "eth": 1, "ethereum": 1, "1": 1,
+    "base": 8453, "8453": 8453,
+    "arbitrum": 42161, "arb": 42161, "42161": 42161,
+    "bsc": 56, "bnb": 56, "56": 56,
+}
+
 DEXSCREENER_URL = "https://api.dexscreener.com/latest/dex/tokens/{addr}"
-GECKOTERMINAL_URL = (
-    "https://api.geckoterminal.com/api/v2/networks/bsc/tokens/{addr}/pools"
-)
-GOPLUS_URL = (
-    "https://api.gopluslabs.io/api/v1/token_security/56"
-    "?contract_addresses={addr}"
-)
 
 HTTP_TIMEOUT = 20
 USER_AGENT = "bsc-token-safety-scout/1.0 (+agent-games-zkverify wildcard)"
@@ -145,30 +208,35 @@ def http_get_json(url, retries=1):
     return None
 
 
-def rpc_call(method, params, retries=1):
-    """One JSON-RPC call to the BSC public RPC. Returns result or None."""
+def rpc_call(method, params, cfg, retries=1):
+    """One JSON-RPC call to the chain's public RPCs. Returns result or None.
+
+    Tries each RPC in order; each gets `retries` attempts before moving on.
+    Fail soft with None — callers report the check as not verified."""
     payload = json.dumps(
         {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
     ).encode()
-    for attempt in range(retries + 1):
-        try:
-            req = urllib.request.Request(
-                RPC_URL, data=payload,
-                headers={"Content-Type": "application/json",
-                         "User-Agent": USER_AGENT})
-            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
-                data = json.loads(resp.read().decode("utf-8", "replace"))
-            if isinstance(data, dict) and "result" in data:
-                return data["result"]
-            return None  # RPC-level error (e.g. execution reverted)
-        except Exception:
-            if attempt < retries:
-                time.sleep(1.5)
+    for url in cfg["rpcs"]:
+        for attempt in range(retries + 1):
+            try:
+                req = urllib.request.Request(
+                    url, data=payload,
+                    headers={"Content-Type": "application/json",
+                             "User-Agent": USER_AGENT})
+                with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+                    data = json.loads(resp.read().decode("utf-8", "replace"))
+                if isinstance(data, dict) and "result" in data:
+                    return data["result"]
+                return None  # RPC-level error (e.g. execution reverted)
+            except Exception:
+                if attempt < retries:
+                    time.sleep(1.5)
     return None
 
 
-def eth_call(address, data_hex):
-    return rpc_call("eth_call", [{"to": address, "data": data_hex}, "latest"])
+def eth_call(address, data_hex, cfg):
+    return rpc_call("eth_call", [{"to": address, "data": data_hex}, "latest"],
+                    cfg)
 
 
 # ---------------------------------------------------------------------------
@@ -207,20 +275,30 @@ def decode_address(hexdata):
 # Check 1: Sourcify verification (+ source when available)
 # ---------------------------------------------------------------------------
 
-def check_sourcify(address):
+def check_sourcify(address, cfg):
     """Returns dict with status: exact_match | partial_match | unverified |
     not_verified, plus the concatenated source text when verified.
 
     Note: Sourcify answers HTTP 404 with a JSON body {"match": null} for
     contracts it has not verified — that is a valid 'unverified' answer,
-    not an API failure."""
-    url = SOURCIFY_URL.format(addr=address) + "?fields=sources"
+    not an API failure.
+
+    Two-step fetch, on purpose: the status-only response is ~200 bytes and
+    reliable, while the full-sources response (tens of KB) is regularly cut
+    short by this VM's egress proxy (http.client.IncompleteRead, measured
+    0/5 and 1/5 success). The status is therefore fetched first and the
+    sources second, best-effort: if the sources fetch fails, the status
+    still stands and the danger scan falls back to the bytecode selectors
+    (the designed fallback). On Vercel the same code fetches both steps
+    from an unproxied network."""
+    base = ("https://sourcify.dev/server/v2/contract/"
+            f"{cfg['sourcify']}/{address}")
     data = None
     for attempt in range(2):
         try:
             req = urllib.request.Request(
-                url, headers={"User-Agent": USER_AGENT,
-                              "Accept": "application/json"})
+                base, headers={"User-Agent": USER_AGENT,
+                               "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
                 data = json.loads(resp.read().decode("utf-8", "replace"))
             break
@@ -244,13 +322,27 @@ def check_sourcify(address):
         return {"status": "unverified", "match": None, "source": None}
     # Legacy Sourcify entries report a full match as plain "match".
     status = "exact_match" if match == "match" else match
-    sources = data.get("sources") or {}
-    text = "\n".join(
-        (v or {}).get("content", "") for v in sources.values())
+    source = None
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(
+                base + "?fields=sources",
+                headers={"User-Agent": USER_AGENT,
+                         "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+                sdata = json.loads(resp.read().decode("utf-8", "replace"))
+            sources = sdata.get("sources") or {}
+            source = "\n".join(
+                (v or {}).get("content", "") for v in sources.values())
+            source = source or None
+            break
+        except Exception:
+            if attempt < 2:
+                time.sleep(1.5)
     return {
         "status": status,
         "match": match,
-        "source": text or None,
+        "source": source,
         "verified_at": data.get("verifiedAt"),
     }
 
@@ -259,13 +351,13 @@ def check_sourcify(address):
 # Check 2: pools on DexScreener AND GeckoTerminal
 # ---------------------------------------------------------------------------
 
-def check_pools(address):
+def check_pools(address, cfg):
     out = {"dexscreener": None, "geckoterminal": None}
 
     ds = http_get_json(DEXSCREENER_URL.format(addr=address))
     if ds is not None:
         pairs = [p for p in (ds.get("pairs") or [])
-                 if (p.get("chainId") == "bsc")]
+                 if (p.get("chainId") == cfg["dexscreener"])]
         liq = sum(float((p.get("liquidity") or {}).get("usd") or 0)
                   for p in pairs)
         vol = sum(float((p.get("volume") or {}).get("h24") or 0)
@@ -290,7 +382,9 @@ def check_pools(address):
             "best_pair": best,
         }
 
-    gt = http_get_json(GECKOTERMINAL_URL.format(addr=address))
+    gt = http_get_json(
+        "https://api.geckoterminal.com/api/v2/networks/"
+        f"{cfg['geckoterminal']}/tokens/{address}/pools")
     if gt is not None:
         pools = gt.get("data") or []
         liq = 0.0
@@ -336,30 +430,30 @@ SEL = {
 }
 
 
-def check_onchain(address):
+def check_onchain(address, cfg):
     out = {"checked": False}
-    code = rpc_call("eth_getCode", [address, "latest"])
+    code = rpc_call("eth_getCode", [address, "latest"], cfg)
     out["has_code"] = bool(code and code != "0x")
     out["bytecode"] = code if out["has_code"] else None
 
-    name = eth_call(address, SEL["name"])
+    name = eth_call(address, SEL["name"], cfg)
     if name is not None:
         out["checked"] = True
     out["name"] = decode_string(name)
-    out["symbol"] = decode_string(eth_call(address, SEL["symbol"]))
-    out["decimals"] = decode_uint(eth_call(address, SEL["decimals"]))
-    supply = decode_uint(eth_call(address, SEL["totalSupply"]))
+    out["symbol"] = decode_string(eth_call(address, SEL["symbol"], cfg))
+    out["decimals"] = decode_uint(eth_call(address, SEL["decimals"], cfg))
+    supply = decode_uint(eth_call(address, SEL["totalSupply"], cfg))
     out["total_supply_raw"] = supply
     if supply is not None and out["decimals"] is not None:
         out["total_supply"] = supply / (10 ** out["decimals"])
     else:
         out["total_supply"] = None
-    owner_raw = eth_call(address, SEL["owner"])
+    owner_raw = eth_call(address, SEL["owner"], cfg)
     out["owner"] = decode_address(owner_raw) if owner_raw else None
     out["owner_function_present"] = owner_raw is not None
 
     impl = rpc_call("eth_getStorageAt",
-                    [address, EIP1967_IMPL_SLOT, "latest"])
+                    [address, EIP1967_IMPL_SLOT, "latest"], cfg)
     impl_addr = decode_address(impl) if impl else None
     out["eip1967_implementation"] = (
         impl_addr if impl_addr and impl_addr != ZERO_ADDRESS else None)
@@ -438,8 +532,10 @@ def _f(value):
         return None
 
 
-def check_goplus(address):
-    data = http_get_json(GOPLUS_URL.format(addr=address))
+def check_goplus(address, cfg):
+    url = ("https://api.gopluslabs.io/api/v1/token_security/"
+           f"{cfg['goplus']}?contract_addresses={address}")
+    data = http_get_json(url)
     if not data or data.get("code") != 1:
         return None
     result = (data.get("result") or {}).get(address.lower())
@@ -610,29 +706,338 @@ def build_verdict(sourcify, pools, onchain, danger, goplus):
 
 
 # ---------------------------------------------------------------------------
+# Chain detection (EVM). Server-side only. Never guesses: if no chain can be
+# established, the caller returns CANNOT_VERIFY.
+# ---------------------------------------------------------------------------
+
+def detect_chain(address):
+    """Returns (chain_id, method) or (None, None).
+
+    1. DexScreener pairs: the supported chain with the most liquid pair.
+    2. GoPlus presence, in the user-approved priority order.
+    3. Contract-code existence, in the same priority order (first hit wins
+       when a contract sits at the same address on several chains)."""
+    ds = http_get_json(DEXSCREENER_URL.format(addr=address))
+    if ds is not None:
+        best_chain, best_liq = None, 0.0
+        for p in ds.get("pairs") or []:
+            chain_id = next(
+                (i for i, c in CHAINS.items()
+                 if c["dexscreener"] == p.get("chainId")), None)
+            if chain_id is None:
+                continue
+            try:
+                liq = float((p.get("liquidity") or {}).get("usd") or 0)
+            except (TypeError, ValueError):
+                liq = 0.0
+            if liq > best_liq:
+                best_chain, best_liq = chain_id, liq
+        if best_chain is not None and best_liq > 0:
+            return best_chain, "dexscreener-liquidity"
+    for chain_id in DETECT_ORDER:
+        cfg = CHAINS[chain_id]
+        url = ("https://api.gopluslabs.io/api/v1/token_security/"
+               f"{cfg['goplus']}?contract_addresses={address}")
+        data = http_get_json(url)
+        if data and data.get("code") == 1:
+            if (data.get("result") or {}).get(address.lower()):
+                return chain_id, "goplus"
+    found = []
+    for chain_id in DETECT_ORDER:
+        code = rpc_call("eth_getCode", [address, "latest"], CHAINS[chain_id])
+        if code and code != "0x":
+            found.append(chain_id)
+    if found:
+        return found[0], "contract-code"
+    return None, None
+
+
+def resolve_chain(chain):
+    """Accepts a chain id (int), a numeric string, or a name/alias.
+    Returns the chain id or raises ValueError."""
+    if isinstance(chain, int):
+        if chain in CHAINS:
+            return chain
+        raise ValueError(f"unsupported chain: {chain}")
+    key = str(chain).strip().lower()
+    if key in CHAIN_ALIASES:
+        return CHAIN_ALIASES[key]
+    raise ValueError(f"unsupported chain: {chain}")
+
+
+# ---------------------------------------------------------------------------
+# Concordium (CCD) leg — CIS-2 tokens, via the CCDScan public GraphQL API.
+# No keys. What it can check: contract existence, token existence in the
+# contract, token metadata, total supply. What it cannot check: pools,
+# liquidity, honeypot/tax signals, source verification — so a CCD verdict
+# is CAUTION at best, never GO.
+# ---------------------------------------------------------------------------
+
+CCD_GRAPHQL_URL = (
+    "https://api-ccdscan-fungy.mainnet.concordium.software/api/graphql")
+CCD_ADDRESS_RE = re.compile(r"^<(\d+),(\d+)>$")
+
+
+def _ccd_graphql(query):
+    """POST one GraphQL query. Returns parsed JSON or None on transport
+    failure (callers treat None as 'API unreachable', not 'not found')."""
+    payload = json.dumps({"query": query}).encode()
+    try:
+        req = urllib.request.Request(
+            CCD_GRAPHQL_URL, data=payload,
+            headers={"Content-Type": "application/json",
+                     "User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+
+
+def _ccd_report(index, subindex, verdict, reasons, token=None, ccd=None,
+                not_verified=None):
+    address = f"<{index},{subindex}>"
+    report = {
+        "address": address,
+        "chain": "ccd",
+        "chain_name": "Concordium",
+        "chain_detected": False,
+        "detection_method": "ccd-address",
+        "token": token or {
+            "name": None, "symbol": None, "decimals": None,
+            "total_supply": None, "owner": None, "is_contract": None,
+        },
+        "verification": {
+            "source": "CCDScan",
+            "status": "contract_exists" if ccd else "not_found",
+            "verified_at": None,
+        },
+        "pools": {
+            "exists": None,
+            "liquidity_usd": None,
+            "volume_24h_usd": None,
+            "dexscreener": None,
+            "geckoterminal": None,
+        },
+        "danger_signals": [],
+        "proxy": {
+            "eip1967_implementation": None,
+            "goplus_is_proxy": None,
+        },
+        "goplus": None,
+        "not_verified": not_verified or [],
+        "verdict": verdict,
+        "reasons": reasons,
+        "ccd": ccd,
+    }
+    report["receipt"] = make_receipt(report)
+    return report
+
+
+def scan_ccd(index, subindex):
+    """Scan one Concordium CIS-2 contract (default token, tokenId '')."""
+    # 1. Does the contract exist on mainnet?
+    data = _ccd_graphql(
+        "{ contract(contractAddressIndex: %d, contractAddressSubIndex: %d)"
+        " { contractAddress blockHeight } }" % (index, subindex))
+    if data is None:
+        return _ccd_report(
+            index, subindex, "CANNOT_VERIFY",
+            ["CANNOT VERIFY: the CCDScan API could not be reached, so this "
+             "Concordium contract could not be checked at all."],
+            not_verified=["CCDScan contract lookup (API unreachable)"])
+    contract = (data.get("data") or {}).get("contract")
+    if not contract:
+        return _ccd_report(
+            index, subindex, "CANNOT_VERIFY",
+            [f"CANNOT VERIFY: no contract exists at <{index},{subindex}> "
+             "on Concordium mainnet."])
+    # 2. Does the contract hold the default CIS-2 token (tokenId '')?
+    data = _ccd_graphql(
+        '{ token(contractIndex: %d, contractSubIndex: %d, tokenId: "")'
+        " { tokenAddress tokenId metadataUrl totalSupply } }"
+        % (index, subindex))
+    token = ((data or {}).get("data") or {}).get("token") if data else None
+    if not token:
+        data = _ccd_graphql(
+            "{ contract(contractAddressIndex: %d, "
+            "contractAddressSubIndex: %d)"
+            " { tokens(first: 5) { nodes { tokenId } } } }"
+            % (index, subindex))
+        nodes = ((((data or {}).get("data") or {}).get("contract") or {})
+                 .get("tokens", {}).get("nodes")) or []
+        if nodes:
+            return _ccd_report(
+                index, subindex, "CANNOT_VERIFY",
+                [f"CANNOT VERIFY: contract <{index},{subindex}> exists on "
+                 f"Concordium mainnet and holds {len(nodes)} token(s), but "
+                 "none of them is the default token — this scan only checks "
+                 "a contract's default token."],
+                ccd={"contract": f"<{index},{subindex}>",
+                     "block_height": contract.get("blockHeight")})
+        return _ccd_report(
+            index, subindex, "CANNOT_VERIFY",
+            [f"CANNOT VERIFY: contract <{index},{subindex}> exists on "
+             "Concordium mainnet but holds no CIS-2 token that this scan "
+             "can check."],
+            ccd={"contract": f"<{index},{subindex}>",
+                 "block_height": contract.get("blockHeight")})
+    # 3. Token metadata (name / symbol / decimals).
+    meta = None
+    if token.get("metadataUrl"):
+        meta = http_get_json(token["metadataUrl"])
+    decimals = (meta or {}).get("decimals")
+    try:
+        raw_supply = int(token.get("totalSupply"))
+    except (TypeError, ValueError):
+        raw_supply = None
+    total_supply = None
+    if raw_supply is not None and isinstance(decimals, int):
+        total_supply = raw_supply / (10 ** decimals)
+    name = (meta or {}).get("name")
+    symbol = (meta or {}).get("symbol")
+    reasons = [
+        f"Contract <{index},{subindex}> exists on Concordium mainnet "
+        f"(created at block {contract.get('blockHeight')}).",
+    ]
+    if name or symbol:
+        reasons.append(
+            "Token metadata verified: "
+            f"{name or 'unnamed'} ({symbol or 'no symbol'})"
+            + (f", {decimals} decimals." if isinstance(decimals, int)
+               else "."))
+    else:
+        reasons.append(
+            "Token metadata could not be read from its metadata URL, so "
+            "the token name and symbol are unconfirmed.")
+    if total_supply is not None:
+        reasons.append(
+            f"Total supply {total_supply:,.2f} {symbol or 'tokens'}.")
+    elif raw_supply is not None:
+        reasons.append(f"Total supply (raw units) {raw_supply:,}.")
+    reasons.append(
+        "CAUTION: no pool or liquidity data is checkable on Concordium — "
+        "this token cannot be shown to be sellable on a DEX.")
+    reasons.append(
+        "CAUTION: no honeypot, tax or holder-concentration signals exist "
+        "for Concordium tokens — not enough evidence for GO.")
+    return _ccd_report(
+        index, subindex, "CAUTION", reasons,
+        token={
+            "name": name,
+            "symbol": symbol,
+            "decimals": decimals,
+            "total_supply": total_supply,
+            "total_supply_raw": raw_supply,
+            "owner": None,
+            "is_contract": True,
+        },
+        ccd={
+            "contract": f"<{index},{subindex}>",
+            "token_id": token.get("tokenId"),
+            "token_address": token.get("tokenAddress"),
+            "metadata_url": token.get("metadataUrl"),
+            "block_height": contract.get("blockHeight"),
+        },
+        not_verified=[
+            "Pool data (no DEX pool source covers Concordium)",
+            "GoPlus token security (does not cover Concordium)",
+            "Contract source verification "
+            "(no Sourcify equivalent on Concordium)",
+        ])
+
+
+# ---------------------------------------------------------------------------
 # Report assembly
 # ---------------------------------------------------------------------------
 
 ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 
 
-def scan(address):
+def _unverifiable_evm(address):
+    """Clean result when no chain can be established — never a verdict
+    from the wrong chain."""
+    report = {
+        "address": address.lower(),
+        "chain": None,
+        "chain_name": None,
+        "chain_detected": False,
+        "detection_method": None,
+        "token": {
+            "name": None, "symbol": None, "decimals": None,
+            "total_supply": None, "owner": None, "is_contract": None,
+        },
+        "verification": {
+            "source": "Sourcify",
+            "status": "not_verified",
+            "verified_at": None,
+        },
+        "pools": {
+            "exists": False,
+            "liquidity_usd": 0.0,
+            "volume_24h_usd": 0.0,
+            "dexscreener": None,
+            "geckoterminal": None,
+        },
+        "danger_signals": [],
+        "proxy": {
+            "eip1967_implementation": None,
+            "goplus_is_proxy": None,
+        },
+        "goplus": None,
+        "not_verified": [
+            "Chain detection (no pool, security record or contract found "
+            "on Ethereum, Base, Arbitrum or BSC)",
+        ],
+        "verdict": "CANNOT_VERIFY",
+        "reasons": [
+            "CANNOT VERIFY: this address could not be found as a token on "
+            "Ethereum, Base, Arbitrum or BSC — no pool, no security "
+            "record and no contract code on any of them. It may be an "
+            "address with no token, a token on a chain seere does not "
+            "cover yet, or a typo.",
+        ],
+    }
+    report["receipt"] = make_receipt(report)
+    return report
+
+
+def scan(address, chain=None):
+    """Scan one token. `chain` pins a chain (id, name or alias); when it is
+    absent the chain is auto-detected. A Concordium contract address
+    (<index,subindex>) takes the CCD leg."""
+    ccd_match = CCD_ADDRESS_RE.match((address or "").strip())
+    if ccd_match:
+        return scan_ccd(int(ccd_match.group(1)), int(ccd_match.group(2)))
     if not ADDRESS_RE.match(address or ""):
-        raise ValueError("invalid address format (expected 0x + 40 hex)")
+        raise ValueError("invalid address format (expected 0x + 40 hex, "
+                         "or a Concordium contract <index,subindex>)")
     address = address.lower()
 
-    sourcify = check_sourcify(address)
-    pools = check_pools(address)
-    onchain = check_onchain(address)
+    detected = False
+    method = None
+    if chain is None:
+        chain_id, method = detect_chain(address)
+        if chain_id is None:
+            return _unverifiable_evm(address)
+        detected = True
+    else:
+        chain_id = resolve_chain(chain)
+    cfg = CHAINS[chain_id]
+
+    sourcify = check_sourcify(address, cfg)
+    pools = check_pools(address, cfg)
+    onchain = check_onchain(address, cfg)
     danger = check_danger(sourcify, onchain)
-    goplus = check_goplus(address)
+    goplus = check_goplus(address, cfg)
     verdict, reasons, not_verified = build_verdict(
         sourcify, pools, onchain, danger, goplus)
 
     report = {
         "address": address,
-        "chain": CHAIN_ID,
-        "chain_name": "BSC (BNB Smart Chain)",
+        "chain": chain_id,
+        "chain_name": cfg["name"],
+        "chain_detected": detected,
+        "detection_method": method,
         "token": {
             "name": onchain.get("name"),
             "symbol": onchain.get("symbol"),
@@ -706,8 +1111,9 @@ def verify_receipt(report):
 def render_text(r):
     lines = []
     t = r["token"]
+    chain_label = r.get("chain_name") or "chain unknown"
     lines.append("=" * 68)
-    lines.append(f"BSC TOKEN SAFETY REPORT — {r['address']}")
+    lines.append(f"SEERE TOKEN SAFETY REPORT — {r['address']} [{chain_label}]")
     lines.append("=" * 68)
     lines.append(f"Token        : {t['name']} ({t['symbol']}), "
                  f"decimals {t['decimals']}, supply {t['total_supply']}")
@@ -717,9 +1123,12 @@ def render_text(r):
                  + (f" (verified {v['verified_at']})"
                     if v.get("verified_at") else ""))
     p = r["pools"]
-    lines.append(f"Pools        : exists={p['exists']}  "
-                 f"liquidity=${p['liquidity_usd']:,.2f}  "
-                 f"24h volume=${p['volume_24h_usd']:,.2f}")
+    if p["exists"] is None:
+        lines.append("Pools        : NOT CHECKABLE on this chain")
+    else:
+        lines.append(f"Pools        : exists={p['exists']}  "
+                     f"liquidity=${p['liquidity_usd']:,.2f}  "
+                     f"24h volume=${p['volume_24h_usd']:,.2f}")
     for name in ("dexscreener", "geckoterminal"):
         s = p[name]
         if s is None:
@@ -787,12 +1196,20 @@ def main(argv):
         return 1
     args = [a for a in argv[1:] if not a.startswith("--")]
     as_json = "--json" in argv
+    chain = None
+    if "--chain" in argv:
+        try:
+            chain = argv[argv.index("--chain") + 1]
+        except IndexError:
+            print("usage: python3 scout.py <address> [--json] "
+                  "[--chain <id|name>]", file=sys.stderr)
+            return 2
     if len(args) != 1:
-        print("usage: python3 scout.py <address> [--json]",
-              file=sys.stderr)
+        print("usage: python3 scout.py <address> [--json] "
+              "[--chain <id|name>]", file=sys.stderr)
         return 2
     try:
-        report = scan(args[0])
+        report = scan(args[0], chain=chain)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

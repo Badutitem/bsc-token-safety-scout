@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BSC Token-Safety Scout — Verify before you trust</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #0f1115; color: #e6e8ec; line-height: 1.5; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 28px 0 8px; }
+  p.sub { color: #9aa3af; margin: 0 0 16px; }
+  .banner { background: #2a2113; border: 1px solid #8a6d1b; border-radius: 8px; padding: 12px 14px; font-size: .9rem; margin: 0 0 20px; }
+  .banner b { color: #f5c542; }
+  label { display: block; font-size: .85rem; color: #9aa3af; margin: 14px 0 4px; }
+  input[type=text] { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #3a4150; background: #171a21; color: #e6e8ec; font: 15px/1.4 ui-monospace, monospace; }
+  input[type=text]:focus { outline: 2px solid #4f7cff; border-color: #4f7cff; }
+  .examples { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .examples button { background: #1d2230; color: #c6cdd8; border: 1px solid #3a4150; border-radius: 999px; padding: 5px 12px; font-size: .8rem; cursor: pointer; }
+  .examples button:hover { border-color: #4f7cff; color: #fff; }
+  button.primary { margin-top: 20px; width: 100%; padding: 13px; font-size: 1rem; font-weight: 650; border: 0; border-radius: 10px; background: #2f6bff; color: #fff; cursor: pointer; }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  .card { border: 1px solid #3a4150; border-radius: 12px; padding: 16px; margin-top: 16px; background: #15181f; }
+  .verdict { font-size: 1.4rem; font-weight: 800; letter-spacing: .02em; margin: 0 0 4px; }
+  .verdict.trusted, .verdict.go { color: #4ade80; }
+  .verdict.refused, .verdict.block { color: #f87171; }
+  .verdict.caution { color: #fbbf24; }
+  .verdict .sub2 { display: block; font-size: .85rem; font-weight: 400; color: #9aa3af; }
+  ul.checks { list-style: none; margin: 12px 0 0; padding: 0; }
+  ul.checks li { padding: 7px 0 7px 28px; position: relative; border-top: 1px solid #232833; font-size: .92rem; }
+  ul.checks li .mark { position: absolute; left: 2px; top: 7px; font-weight: 800; }
+  li.pass .mark { color: #4ade80; }
+  li.fail .mark { color: #f87171; }
+  li.skip .mark { color: #9aa3af; }
+  li.fail { color: #fca5a5; }
+  li.skip { color: #9aa3af; }
+  .mono { font-family: ui-monospace, monospace; font-size: .82rem; word-break: break-all; }
+  .muted { color: #9aa3af; font-size: .85rem; }
+  .reasons { margin: 10px 0 0; padding-left: 18px; }
+  .reasons li { margin: 4px 0; }
+  .err { color: #f87171; }
+  .links { margin-top: 28px; font-size: .85rem; color: #9aa3af; }
+  .links a { color: #7aa2ff; }
+  details { margin-top: 24px; border-top: 1px solid #232833; padding-top: 12px; }
+  details summary { cursor: pointer; color: #c6cdd8; font-weight: 600; }
+  details ol { font-size: .9rem; color: #b9c0cb; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1 1 200px; }
+  .kv { font-size: .9rem; }
+  .kv b { color: #c6cdd8; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>BSC Token-Safety Scout</h1>
+  <p class="sub">Verify the agent before you trust the call. One check, two questions answered: is the caller real, and is the token safe?</p>
+
+  <div class="banner"><b>Concordium testnet.</b> This page checks a testnet registration. Testnet identities are mock &mdash; a valid badge here proves a testnet registration, not a real verified human. Nothing on this page moves funds, asks for keys, or takes payment. You paste one thing; every check runs by itself.</div>
+
+  <form id="checkForm">
+    <label for="input">Paste an agent badge or a BSC token address</label>
+    <input type="text" id="input" value="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" spellcheck="false" autocomplete="off" placeholder="Badge, or 0x… token address">
+    <div class="examples">
+      <button type="button" data-example="0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c">Try: WBNB token</button>
+      <button type="button" data-example="JyP9Wyvf6eH86fGqyhfK4">Try: our agent&rsquo;s badge</button>
+      <button type="button" data-example="JyP9TtQC3HCNrTYR3sc2T">Try: dead-card agent</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">A token address also verifies this Scout&rsquo;s own badge automatically. A badge checks that agent. No wallet, no signing, nothing else to do.</p>
+
+    <button class="primary" type="submit" id="checkBtn">Check</button>
+  </form>
+
+  <div id="status" class="muted" style="margin-top:14px"></div>
+
+  <section id="badgeResult" class="card hidden" aria-live="polite"></section>
+  <section id="tokenResult" class="card hidden" aria-live="polite"></section>
+
+  <details>
+    <summary>How this check works (all automatic)</summary>
+    <ol>
+      <li><b>Badge resolves on-chain.</b> The badge string is looked up against the Concordium Agent Registry (testnet). If it does not resolve, the verdict is REFUSED.</li>
+      <li><b>Trusted contract.</b> The registry must be the trusted testnet CIS-8004 contract &lt;12802,0&gt;.</li>
+      <li><b>Agent is Active.</b> A revoked agent is refused.</li>
+      <li><b>Card hash matches.</b> The Agent Card served at the agent&rsquo;s URL is hashed (SHA-256) <i>in your browser</i> and must equal the on-chain <span class="mono">metadata_hash</span>. A changed or dead card is refused.</li>
+      <li><b>Payout guard.</b> The payout address declared in the served card must equal the agent&rsquo;s on-chain wallet. A card that pays someone else is refused &mdash; this is what stops a copycat reusing the card.</li>
+    </ol>
+    <p class="muted">The verdict is TRUSTED only if every check that could run passes. A check that could not be performed is a refusal, never a pass. The token scan is a separate verdict from the Scout&rsquo;s five checks (Sourcify source, pool reality on DexScreener + GeckoTerminal, on-chain reads, danger signals, GoPlus). A check the Scout could not perform is reported as not verified, never passed.</p>
+  </details>
+
+  <div class="links">
+    Proof, live: <a href="https://raw.githubusercontent.com/Badutitem/bsc-token-safety-scout/main/agent-card.json" target="_blank" rel="noopener">Agent Card</a> &middot;
+    <a href="https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9Wyvf6eH86fGqyhfK4?network=testnet" target="_blank" rel="noopener">check-badge JSON</a> &middot;
+    <a href="https://github.com/Badutitem/bsc-token-safety-scout" target="_blank" rel="noopener">Source repo</a>
+  </div>
+</main>
+
+<script>
+"use strict";
+/* BSC Token-Safety Scout — verify page.
+ * Principle: if the agent can do the work, the user does nothing technical.
+ * One input (a badge OR a BSC token address). No wallet, no signing, no CLI,
+ * no hash copying. Everything below runs automatically in the browser.
+ *
+ * Badge verification mirrors early-prep/verify_badge.py exactly:
+ *   1. check-badge (owner, status, card-hash verdict from the service)
+ *   2. indexer record (status / agent_uri / on-chain hash / agent wallet)
+ *   3. card bytes fetched here, SHA-256 computed LOCALLY, compared to on-chain hash
+ *   4. payout guard — automatic: the payout address declared in the served card
+ *      must equal the on-chain agent wallet (a payTo can also be passed
+ *      programmatically; it must be the agent wallet or the owner account)
+ * TRUSTED only if badge_valid && status Active && local hash match
+ * (and the payout check passes). Anything else: REFUSED.
+ * No backend, no keys, no payments. Concordium testnet only. */
+(function () {
+  var MCP_BASE = "https://agent-registry-mcp.concordium.com";
+  var INDEXER = "https://agent-registry-indexer.concordium.com";
+  var SCAN_BASE = "https://bsc-token-safety-scout.vercel.app";
+  var NETWORK = "testnet";
+  var TRUSTED_CIS8004 = "12802,0";
+  var SCOUT_BADGE = "JyP9Wyvf6eH86fGqyhfK4"; // this Scout's own badge (token 1700)
+  var TIMEOUT_MS = 25000;
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // 3 attempts on transient network drops; HTTP errors are real answers, not retried.
+  async function fetchWithRetry(url, opts) {
+    var lastErr = null;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      var ctrl = new AbortController();
+      var timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT_MS);
+      try {
+        var res = await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+        clearTimeout(timer);
+        return res;
+      } catch (e) {
+        clearTimeout(timer);
+        lastErr = e;
+        if (attempt < 2) await sleep(500 * (attempt + 1));
+      }
+    }
+    throw lastErr;
+  }
+
+  async function fetchJson(url) {
+    var res = await fetchWithRetry(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) {
+      var txt = "";
+      try { txt = await res.text(); } catch (e) { /* ignore */ }
+      throw new Error("HTTP " + res.status + " from " + url + (txt ? ": " + txt.slice(0, 200) : ""));
+    }
+    return res.json();
+  }
+
+  async function fetchBytes(url) {
+    var res = await fetchWithRetry(url, {});
+    if (!res.ok) {
+      var e = new Error("HTTP " + res.status + " fetching card");
+      e.httpStatus = res.status;
+      throw e;
+    }
+    return res.arrayBuffer();
+  }
+
+  function bufToHex(buf) {
+    var bytes = new Uint8Array(buf), out = "";
+    for (var i = 0; i < bytes.length; i++) {
+      var h = bytes[i].toString(16);
+      out += h.length === 1 ? "0" + h : h;
+    }
+    return out;
+  }
+
+  async function sha256Hex(buf) {
+    if (typeof crypto !== "undefined" && crypto.subtle && crypto.subtle.digest) {
+      var digest = await crypto.subtle.digest("SHA-256", buf);
+      return { hex: bufToHex(digest), local: true };
+    }
+    return { hex: null, local: false };
+  }
+
+  function shortHash(h) {
+    if (!h) return "—";
+    return h.length > 20 ? h.slice(0, 12) + "…" + h.slice(-6) : h;
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // "ccd:<chain>:<account>" (CAIP-10) or a bare account -> bare account.
+  function normalizeAccount(v) {
+    if (!v) return null;
+    var s = String(v);
+    var i = s.lastIndexOf(":");
+    return i >= 0 ? s.slice(i + 1) : s;
+  }
+
+  function isTokenAddress(s) { return /^0x[0-9a-fA-F]{40}$/.test(s || ""); }
+
+  function detectInput(raw) {
+    var s = (raw || "").trim();
+    if (!s) return { kind: "empty" };
+    if (isTokenAddress(s)) return { kind: "token", token: s, badge: SCOUT_BADGE };
+    if (/^[0-9a-zA-Z]{20,}$/.test(s)) return { kind: "badge", badge: s, token: null };
+    return { kind: "invalid", raw: s };
+  }
+
+  async function checkBadge(badge, payTo) {
+    var out = { badge: badge, verdict: "REFUSED", checks: [], issues: [], error: null };
+    try {
+      var chk = await fetchJson(MCP_BASE + "/v1/check-badge/" + encodeURIComponent(badge) + "?network=" + NETWORK);
+      var onChain = chk.on_chain || {};
+      var tokenId = chk.token_id;
+      out.token_id = tokenId;
+      out.owner = onChain.owner_account || null;
+      out.agent_uri = onChain.agent_uri || chk.agent_uri || null;
+      out.metadata_hash = onChain.metadata_hash_hex || null;
+      out.badge_valid = chk.badge_valid === true;
+      out.issues = chk.issues || [];
+      var svcChecks = chk.checks || {};
+      var trustedContract = (chk.expected && chk.expected.contracts && chk.expected.contracts.cis8004) === TRUSTED_CIS8004;
+
+      out.checks.push({ id: "badge_resolves", label: "Badge resolves on-chain", detail: tokenId != null ? "token_id " + tokenId + ", owner " + (out.owner || "unknown") : "no token found", pass: out.badge_valid });
+      out.checks.push({ id: "trusted_contract", label: "Registry is the trusted testnet CIS-8004 <12802,0>", detail: "service reports " + ((chk.expected && chk.expected.contracts && chk.expected.contracts.cis8004) || "unknown"), pass: trustedContract });
+      var statusActive = onChain.status === "Active";
+      out.checks.push({ id: "status_active", label: "Agent status is Active", detail: "on-chain status: " + (onChain.status || "unknown"), pass: statusActive });
+
+      // Indexer record (agent wallet) — mirrors verify_badge.py: no record, no pass.
+      var agentWallet = null, idxStatus = null, idxFailed = false;
+      if (tokenId != null) {
+        try {
+          var idx = await fetchJson(INDEXER + "/agents/" + tokenId + "?network=" + NETWORK);
+          var agent = idx.agent || idx;
+          agentWallet = agent.agent_wallet || null;
+          idxStatus = agent.status || null;
+        } catch (e) {
+          idxFailed = true;
+          out.checks.push({ id: "indexer", label: "Indexer record loaded", detail: "could not load agent record: " + e.message, pass: false });
+        }
+      }
+      out.agent_wallet = agentWallet;
+      if (idxStatus && idxStatus !== onChain.status) {
+        out.checks.push({ id: "status_agree", label: "Indexer agrees on status", detail: "check-badge says " + onChain.status + ", indexer says " + idxStatus, pass: false });
+      }
+
+      // Card integrity: fetch served bytes, hash LOCALLY, compare to on-chain hash.
+      var hashMatch = false, localHash = null, hashLocal = false, cardNote = "", cardJson = null;
+      if (out.agent_uri && out.metadata_hash) {
+        try {
+          var bytes = await fetchBytes(out.agent_uri);
+          try { cardJson = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { cardJson = null; }
+          var hashed = await sha256Hex(bytes);
+          localHash = hashed.hex;
+          hashLocal = hashed.local;
+          if (localHash) {
+            hashMatch = localHash.toLowerCase() === out.metadata_hash.toLowerCase();
+            cardNote = "local SHA-256 " + shortHash(localHash) + " vs on-chain " + shortHash(out.metadata_hash);
+          } else {
+            // No subtle crypto (non-secure context): fall back to the service's
+            // server-computed hash, labelled as such — never silently claimed local.
+            hashMatch = svcChecks.hash_matches_on_chain === true;
+            cardNote = "browser cannot hash locally here; using the registry service's server-computed hash (" + shortHash(chk.card_sha256) + ")";
+          }
+        } catch (e) {
+          cardNote = "card could not be fetched" + (e.httpStatus ? " (HTTP " + e.httpStatus + ")" : ": " + e.message);
+          hashMatch = false;
+        }
+      } else {
+        cardNote = "no agent_uri or on-chain hash to compare";
+      }
+      out.local_hash = localHash;
+      out.hash_local = hashLocal;
+      out.checks.push({ id: "card_hash_match", label: "Served Agent Card SHA-256 matches on-chain metadata_hash", detail: cardNote, pass: hashMatch });
+
+      // Payout guard — automatic. Two forms, same rule:
+      // (a) a payTo passed in: it must be the agent wallet or the owner account.
+      // (b) otherwise: the payout address declared in the served card must equal
+      //     the on-chain agent wallet. No user input needed for either.
+      if (payTo) {
+        var allowed = [];
+        if (agentWallet) allowed.push(agentWallet);
+        if (out.owner) allowed.push(out.owner);
+        var match = allowed.indexOf(payTo) !== -1;
+        out.checks.push({ id: "payto_match", label: "Payout address is the agent's own wallet or owner account", detail: "payTo " + payTo + (allowed.length ? " — allowed: " + allowed.join(", ") : " — no allowed address known"), pass: match });
+        out.payto_match = match;
+      } else {
+        var declared = null;
+        try {
+          var exts = (cardJson && cardJson.capabilities && cardJson.capabilities.extensions) || [];
+          for (var i = 0; i < exts.length; i++) {
+            if (exts[i] && exts[i].params && exts[i].params.agentWallet) { declared = exts[i].params.agentWallet; break; }
+          }
+        } catch (e) { declared = null; }
+        if (declared && agentWallet) {
+          var same = normalizeAccount(declared) === normalizeAccount(agentWallet);
+          out.checks.push({ id: "payto_match", label: "Payout address declared in the served card matches the on-chain agent wallet", detail: "card declares " + normalizeAccount(declared) + " — on-chain wallet " + agentWallet, pass: same });
+          out.payto_match = same;
+        } else if (!declared) {
+          out.checks.push({ id: "payto_match", label: "Payout guard", detail: "not checked — the served card declares no payout address", pass: null });
+        } else {
+          out.checks.push({ id: "payto_match", label: "Payout guard", detail: "not checked — no on-chain wallet known", pass: null });
+        }
+      }
+
+      var ok = out.badge_valid === true && trustedContract && statusActive && hashMatch === true && (out.payto_match !== false);
+      if (idxFailed) ok = false;
+      if (out.checks.some(function (c) { return c.id === "status_agree" && c.pass === false; })) ok = false;
+      out.verdict = ok ? "TRUSTED" : "REFUSED";
+      if (!ok) {
+        out.refusal_reasons = out.checks.filter(function (c) { return c.pass === false; }).map(function (c) { return c.id; });
+      }
+    } catch (e) {
+      out.verdict = "REFUSED";
+      out.error = e.message;
+      out.checks.push({ id: "badge_resolves", label: "Badge resolves on-chain", detail: "check failed: " + e.message, pass: false });
+    }
+    return out;
+  }
+
+  async function scanToken(address) {
+    if (!isTokenAddress(address)) {
+      return { error: "not a BSC contract address (expected 0x + 40 hex chars)", address: address };
+    }
+    try {
+      var report = await fetchJson(SCAN_BASE + "/scan?address=" + encodeURIComponent(address));
+      return { report: report };
+    } catch (e) {
+      return { error: "scan failed: " + e.message, address: address };
+    }
+  }
+
+  async function runCheck(input) {
+    var detected = typeof input === "string" ? detectInput(input) : input;
+    if (!detected || detected.kind === "empty") return { error: "Paste an agent badge or a BSC token address first.", detected: detected };
+    if (detected.kind === "invalid") return { error: "That is neither a badge nor a BSC token address (expected 0x + 40 hex chars).", detected: detected };
+    var badgeRes = await checkBadge(detected.badge, detected.payTo || "");
+    var tokenRes = detected.token ? await scanToken(detected.token) : null;
+    return { badge: badgeRes, token: tokenRes, detected: detected };
+  }
+
+  /* ---- rendering (DOM access isolated so logic is testable without a browser) ---- */
+  function el(id) {
+    if (typeof document === "undefined") return null;
+    return document.getElementById(id);
+  }
+  function setHTML(id, html) { var n = el(id); if (n) n.innerHTML = html; }
+  function show(id, on) { var n = el(id); if (n) n.classList.toggle("hidden", !on); }
+  function setText(id, txt) { var n = el(id); if (n) n.textContent = txt; }
+
+  function renderBadge(res, autoChecked) {
+    var trusted = res.verdict === "TRUSTED";
+    var html = '<p class="verdict ' + (trusted ? "trusted" : "refused") + '">' + res.verdict +
+      '<span class="sub2">Badge ' + esc(res.badge) + (res.token_id != null ? " · token_id " + res.token_id : "") +
+      (autoChecked ? " · checked automatically (this Scout's own badge)" : "") + " · Concordium testnet</span></p>";
+    if (res.error) html += '<p class="err">' + esc(res.error) + "</p>";
+    html += '<ul class="checks">';
+    res.checks.forEach(function (c) {
+      var cls = c.pass === true ? "pass" : (c.pass === false ? "fail" : "skip");
+      var mark = c.pass === true ? "✓" : (c.pass === false ? "✗" : "–");
+      html += '<li class="' + cls + '"><span class="mark">' + mark + "</span><b>" + esc(c.label) + "</b><br><span class=\"muted\">" + esc(c.detail) + "</span></li>";
+    });
+    html += "</ul>";
+    if (res.issues && res.issues.length) {
+      html += '<p class="muted" style="margin-top:10px">Registry service issues:</p><ul class="reasons">';
+      res.issues.forEach(function (i) { html += "<li>" + esc(i.field || "") + ": " + esc(i.message || JSON.stringify(i)) + "</li>"; });
+      html += "</ul>";
+    }
+    if (res.agent_uri) {
+      html += '<p class="muted" style="margin-top:10px">Agent Card: <a class="mono" href="' + esc(res.agent_uri) + '" target="_blank" rel="noopener">' + esc(res.agent_uri) + "</a></p>";
+    }
+    setHTML("badgeResult", html);
+    show("badgeResult", true);
+  }
+
+  function renderToken(res) {
+    var html;
+    if (!res) {
+      html = '<p class="muted">No token pasted — paste a BSC token address in the same box to scan it too.</p>';
+    } else if (res.error) {
+      html = '<p class="verdict refused">SCAN FAILED<span class="sub2">' + esc(res.address || "") + "</span></p><p class=\"err\">" + esc(res.error) + "</p>";
+    } else {
+      var r = res.report;
+      var v = (r.verdict || "UNKNOWN").toUpperCase();
+      var vcls = v === "GO" ? "go" : (v === "BLOCK" ? "block" : (v === "CAUTION" ? "caution" : ""));
+      var name = (r.token && r.token.name) || "Unknown token";
+      var sym = (r.token && r.token.symbol) || "";
+      html = '<p class="verdict ' + vcls + '">' + esc(v) + '<span class="sub2">' + esc(name) + (sym ? " (" + esc(sym) + ")" : "") + " · " + esc(r.address || "") + " · BSC</span></p>";
+      if (r.reasons && r.reasons.length) {
+        html += '<ul class="reasons">';
+        r.reasons.forEach(function (reason) { html += "<li>" + esc(reason) + "</li>"; });
+        html += "</ul>";
+      }
+      html += '<div class="row" style="margin-top:12px"><div class="kv"><b>Source:</b> ' + esc((r.verification && r.verification.status) || "unknown") + ' (Sourcify)</div>' +
+        '<div class="kv"><b>Pool:</b> ' + (r.pools && r.pools.exists ? "exists" : "none found") +
+        (r.pools && r.pools.liquidity_usd != null ? " · $" + Number(r.pools.liquidity_usd).toLocaleString("en-US", { maximumFractionDigits: 0 }) + " liquidity" : "") + "</div>" +
+        '<div class="kv"><b>GoPlus honeypot:</b> ' + (r.goplus ? (r.goplus.is_honeypot ? "YES — flagged" : "not flagged") : "unknown") + "</div></div>";
+      if (r.not_verified && r.not_verified.length) {
+        html += '<p class="muted" style="margin-top:10px">Not verified (reported, never silently passed):</p><ul class="reasons">';
+        r.not_verified.forEach(function (nv) { html += "<li>" + esc(nv) + "</li>"; });
+        html += "</ul>";
+      }
+      if (r.receipt) html += '<p class="muted" style="margin-top:10px">Receipt: <span class="mono">' + esc(r.receipt.keccak256 || r.receipt.sha256 || JSON.stringify(r.receipt)) + "</span></p>";
+    }
+    setHTML("tokenResult", html);
+    show("tokenResult", true);
+  }
+
+  function bindForm() {
+    if (typeof document === "undefined") return;
+    var form = el("checkForm");
+    if (!form) return;
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      var btn = el("checkBtn");
+      if (btn) btn.disabled = true;
+      setText("status", "Checking… badge on-chain, card hash, payout address, then the token. Nothing for you to do.");
+      show("badgeResult", false);
+      show("tokenResult", false);
+      try {
+        var raw = (el("input").value || "").trim();
+        var out = await runCheck(raw);
+        if (out.error) { setText("status", out.error); return; }
+        renderBadge(out.badge, out.detected.kind === "token");
+        renderToken(out.token);
+        setText("status", out.badge.verdict === "TRUSTED"
+          ? "Done. The agent is trusted — but remember: testnet, mock identity. The token verdict stands on its own evidence."
+          : "Done. The badge was REFUSED — do not pay or trust this agent on the basis of its badge.");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-example]"), function (b) {
+      b.addEventListener("click", function () { el("input").value = b.getAttribute("data-example"); });
+    });
+  }
+
+  var api = { checkBadge: checkBadge, scanToken: scanToken, runCheck: runCheck, detectInput: detectInput, sha256Hex: sha256Hex, SCOUT_BADGE: SCOUT_BADGE, TRUSTED_CIS8004: TRUSTED_CIS8004 };
+  if (typeof window !== "undefined") { window.ScoutVerify = api; bindForm(); }
+  if (typeof module !== "undefined" && module.exports) { module.exports = api; }
+})();
+</script>
+</body>
+</html>

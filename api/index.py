@@ -6,6 +6,10 @@ Same behaviour as server.py, exposed as a WSGI app:
   GET  /health               -> {"status": "ok", ...}
   GET  /scan?address=0x...   -> JSON verdict report
   POST /scan {"address": "0x..."} -> JSON verdict report
+  GET  /verify.html          -> the one-page verifier (static file served
+                                from the repo root; Vercel does not serve
+                                static files for this project, so the
+                                function serves it)
   GET  /                     -> service info + routes
 
 Standard library only. The scan logic lives in ../scout.py.
@@ -38,6 +42,28 @@ def _respond(start_response, code, obj):
     return [body]
 
 
+def _respond_html(start_response, code, body_bytes):
+    start_response(_STATUS[code], [
+        ("Content-Type", "text/html; charset=utf-8"),
+        ("Content-Length", str(len(body_bytes))),
+        ("Cache-Control", "public, max-age=60"),
+    ])
+    return [body_bytes]
+
+
+def _serve_verify(start_response):
+    # The verify page is a static file at the repo root. This project
+    # serves no static files on Vercel (every path reaches this function),
+    # so the function hands the file out itself. No logic, no secrets.
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "verify.html")
+    try:
+        with open(path, "rb") as f:
+            return _respond_html(start_response, 200, f.read())
+    except OSError:
+        return _respond(start_response, 404, {"error": "not found"})
+
+
 def _scan(start_response, address):
     if not address:
         return _respond(start_response, 400, {"error": "missing 'address'"})
@@ -65,6 +91,11 @@ def app(environ, start_response):
     method = environ.get("REQUEST_METHOD", "GET").upper()
     path = _clean_path(environ.get("PATH_INFO", "/") or "/")
 
+    if path == "/verify.html":
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        return _serve_verify(start_response)
+
     if path in ("/", "/health"):
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -73,7 +104,8 @@ def app(environ, start_response):
             "service": "bsc-token-safety-scout",
             "routes": ["GET /health",
                        "POST /scan {\"address\": \"0x...\"}",
-                       "GET /scan?address=0x..."],
+                       "GET /scan?address=0x...",
+                       "GET /verify.html"],
         })
 
     if path == "/scan":

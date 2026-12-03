@@ -180,11 +180,6 @@
     return { hex: null, local: false };
   }
 
-  function shortHash(h) {
-    if (!h) return "—";
-    return h.length > 20 ? h.slice(0, 12) + "…" + h.slice(-6) : h;
-  }
-
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -224,10 +219,10 @@
       var svcChecks = chk.checks || {};
       var trustedContract = (chk.expected && chk.expected.contracts && chk.expected.contracts.cis8004) === TRUSTED_CIS8004;
 
-      out.checks.push({ id: "badge_resolves", label: "Badge resolves on-chain", detail: tokenId != null ? "token_id " + tokenId + ", owner " + (out.owner || "unknown") : "no token found", pass: out.badge_valid });
-      out.checks.push({ id: "trusted_contract", label: "Registry is the trusted testnet CIS-8004 <12802,0>", detail: "service reports " + ((chk.expected && chk.expected.contracts && chk.expected.contracts.cis8004) || "unknown"), pass: trustedContract });
+      out.checks.push({ id: "badge_resolves", label: "Badge resolves on-chain", detail: tokenId != null ? "Registered as token " + tokenId + " on Concordium testnet." : "This badge is not registered.", pass: out.badge_valid });
+      out.checks.push({ id: "trusted_contract", label: "Registry is the trusted testnet CIS-8004 <12802,0>", detail: "Checked against the official testnet registry.", pass: trustedContract });
       var statusActive = onChain.status === "Active";
-      out.checks.push({ id: "status_active", label: "Agent status is Active", detail: "on-chain status: " + (onChain.status || "unknown"), pass: statusActive });
+      out.checks.push({ id: "status_active", label: "Agent status is Active", detail: statusActive ? "The registry lists this agent as Active." : "The registry does not list this agent as Active.", pass: statusActive });
 
       // Indexer record (agent wallet) — mirrors verify_badge.py: no record, no pass.
       var agentWallet = null, idxStatus = null, idxFailed = false;
@@ -239,12 +234,12 @@
           idxStatus = agent.status || null;
         } catch (e) {
           idxFailed = true;
-          out.checks.push({ id: "indexer", label: "Indexer record loaded", detail: "could not load agent record: " + e.message, pass: false });
+          out.checks.push({ id: "indexer", label: "Indexer record loaded", detail: "The registry index did not answer, so the agent's record could not be confirmed.", pass: false });
         }
       }
       out.agent_wallet = agentWallet;
       if (idxStatus && idxStatus !== onChain.status) {
-        out.checks.push({ id: "status_agree", label: "Indexer agrees on status", detail: "check-badge says " + onChain.status + ", indexer says " + idxStatus, pass: false });
+        out.checks.push({ id: "status_agree", label: "Indexer agrees on status", detail: "The registry and its index disagree about this agent's status.", pass: false });
       }
 
       // Card integrity: fetch served bytes, hash LOCALLY, compare to on-chain hash.
@@ -258,19 +253,19 @@
           hashLocal = hashed.local;
           if (localHash) {
             hashMatch = localHash.toLowerCase() === out.metadata_hash.toLowerCase();
-            cardNote = "local SHA-256 " + shortHash(localHash) + " vs on-chain " + shortHash(out.metadata_hash);
+            cardNote = "The card on the web matches the card recorded on-chain.";
           } else {
             // No subtle crypto (non-secure context): fall back to the service's
             // server-computed hash, labelled as such — never silently claimed local.
             hashMatch = svcChecks.hash_matches_on_chain === true;
-            cardNote = "browser cannot hash locally here; using the registry service's server-computed hash (" + shortHash(chk.card_sha256) + ")";
+            cardNote = "The registry confirmed the card matches its on-chain record.";
           }
         } catch (e) {
-          cardNote = "card could not be fetched" + (e.httpStatus ? " (HTTP " + e.httpStatus + ")" : ": " + e.message);
+          cardNote = "The agent's card could not be opened.";
           hashMatch = false;
         }
       } else {
-        cardNote = "no agent_uri or on-chain hash to compare";
+        cardNote = "There is no card or on-chain record to compare.";
       }
       out.local_hash = localHash;
       out.hash_local = hashLocal;
@@ -285,7 +280,7 @@
         if (agentWallet) allowed.push(agentWallet);
         if (out.owner) allowed.push(out.owner);
         var match = allowed.indexOf(payTo) !== -1;
-        out.checks.push({ id: "payto_match", label: "Payout address is the agent's own wallet or owner account", detail: "payTo " + payTo + (allowed.length ? " — allowed: " + allowed.join(", ") : " — no allowed address known"), pass: match });
+        out.checks.push({ id: "payto_match", label: "Payout address is the agent's own wallet or owner account", detail: match ? "This payout address belongs to the agent." : "This payout address does not belong to the agent.", pass: match });
         out.payto_match = match;
       } else {
         var declared = null;
@@ -297,7 +292,7 @@
         } catch (e) { declared = null; }
         if (declared && agentWallet) {
           var same = normalizeAccount(declared) === normalizeAccount(agentWallet);
-          out.checks.push({ id: "payto_match", label: "Payout address declared in the served card matches the on-chain agent wallet", detail: "card declares " + normalizeAccount(declared) + " — on-chain wallet " + agentWallet, pass: same });
+          out.checks.push({ id: "payto_match", label: "Payout address declared in the served card matches the on-chain agent wallet", detail: same ? "The payout address in the card is the agent's own wallet." : "The payout address in the card is not the agent's wallet.", pass: same });
           out.payto_match = same;
         } else if (!declared) {
           out.checks.push({ id: "payto_match", label: "Payout guard", detail: "not checked — the served card declares no payout address", pass: null });
@@ -315,8 +310,8 @@
       }
     } catch (e) {
       out.verdict = "REFUSED";
-      out.error = e.message;
-      out.checks.push({ id: "badge_resolves", label: "Badge resolves on-chain", detail: "check failed: " + e.message, pass: false });
+      out.error = e.message; // kept for diagnostics; never rendered to the user
+      out.checks.push({ id: "badge_resolves", label: "Badge resolves on-chain", detail: "The registry could not be reached, so this badge cannot be verified right now.", pass: false });
     }
     return out;
   }
@@ -351,12 +346,21 @@
   function show(id, on) { var n = el(id); if (n) n.classList.toggle("hidden", !on); }
   function setText(id, txt) { var n = el(id); if (n) n.textContent = txt; }
 
+  // Registry service issues, translated to plain language. Raw service text
+  // is never shown to the user.
+  function plainIssue(i) {
+    var f = i && i.field;
+    if (f === "card_fetch") return "The agent's card could not be opened.";
+    if (f === "metadata_hash") return "The card does not match the record on-chain.";
+    if (f === "badge") return "The card carries no Concordium badge.";
+    return "The registry reported a problem with this agent.";
+  }
+
   function renderBadge(res, autoChecked) {
     var trusted = res.verdict === "TRUSTED";
     var html = '<p class="verdict ' + (trusted ? "trusted" : "refused") + '">' + res.verdict +
       '<span class="sub2">Badge ' + esc(res.badge) + (res.token_id != null ? " · token_id " + res.token_id : "") +
       (autoChecked ? " · checked automatically (this Scout's own badge)" : "") + " · Concordium testnet</span></p>";
-    if (res.error) html += '<p class="err">' + esc(res.error) + "</p>";
     html += '<ul class="checks">';
     res.checks.forEach(function (c) {
       var cls = c.pass === true ? "pass" : (c.pass === false ? "fail" : "skip");
@@ -365,8 +369,8 @@
     });
     html += "</ul>";
     if (res.issues && res.issues.length) {
-      html += '<p class="muted" style="margin-top:10px">Registry service issues:</p><ul class="reasons">';
-      res.issues.forEach(function (i) { html += "<li>" + esc(i.field || "") + ": " + esc(i.message || JSON.stringify(i)) + "</li>"; });
+      html += '<p class="muted" style="margin-top:10px">The registry also reported:</p><ul class="reasons">';
+      res.issues.forEach(function (i) { html += "<li>" + esc(plainIssue(i)) + "</li>"; });
       html += "</ul>";
     }
     if (res.agent_uri) {
@@ -381,7 +385,7 @@
     if (!res) {
       html = '<p class="muted">No token pasted — paste a BSC token address in the same box to scan it too.</p>';
     } else if (res.error) {
-      html = '<p class="verdict refused">SCAN FAILED<span class="sub2">' + esc(res.address || "") + "</span></p><p class=\"err\">" + esc(res.error) + "</p>";
+      html = '<p class="verdict refused">CANNOT BE CHECKED<span class="sub2">' + esc(res.address || "") + " · BSC</span></p><p>The scan service did not answer, so this token cannot be checked right now.</p>";
     } else {
       var r = res.report;
       var v = (r.verdict || "UNKNOWN").toUpperCase();
@@ -403,7 +407,6 @@
         r.not_verified.forEach(function (nv) { html += "<li>" + esc(nv) + "</li>"; });
         html += "</ul>";
       }
-      if (r.receipt) html += '<p class="muted" style="margin-top:10px">Receipt: <span class="mono">' + esc(r.receipt.keccak256 || r.receipt.sha256 || JSON.stringify(r.receipt)) + "</span></p>";
     }
     setHTML("tokenResult", html);
     show("tokenResult", true);

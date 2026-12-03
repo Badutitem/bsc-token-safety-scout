@@ -4,6 +4,9 @@
   GET  /health          -> {"status": "ok"}
   POST /scan            -> JSON report for {"address": "0x..."}
   GET  /scan?address=0x...  (convenience, same report)
+  GET  /verify.html      -> the one-page verifier (static file, repo root)
+  GET  /seere-logo.jpg   -> product logo (static file, repo root)
+  GET  /seere-banner.jpg -> product banner (static file, repo root)
 
 Standard library only (http.server). Port from env PORT (default 8787),
 binds 0.0.0.0.
@@ -24,6 +27,23 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(obj, indent=2).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_file(self, filename, content_type):
+        # Static files live next to this file (the repo root). No logic,
+        # no secrets; a missing file is the existing bare JSON 404.
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+        try:
+            with open(path, "rb") as f:
+                body = f.read()
+        except OSError:
+            self._send_json(404, {"error": "not found"})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
@@ -57,6 +77,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"status": "ok",
                                   "service": "bsc-token-safety-scout"})
             return
+        if route == "/verify.html":
+            self._send_file("verify.html", "text/html; charset=utf-8")
+            return
+        if route == "/seere-logo.jpg":
+            self._send_file("seere-logo.jpg", "image/jpeg")
+            return
+        if route == "/seere-banner.jpg":
+            self._send_file("seere-banner.jpg", "image/jpeg")
+            return
         if route == "/scan":
             address = (parse_qs(parsed.query).get("address") or [None])[0]
             self._scan(address)
@@ -64,7 +93,10 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": "not found",
                               "routes": ["GET /health",
                                          "POST /scan {address}",
-                                         "GET /scan?address=0x..."]})
+                                         "GET /scan?address=0x...",
+                                         "GET /verify.html",
+                                         "GET /seere-logo.jpg",
+                                         "GET /seere-banner.jpg"]})
 
     def do_POST(self):
         if self._clean_path(self.path) != "/scan":

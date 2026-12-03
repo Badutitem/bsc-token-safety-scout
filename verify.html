@@ -3,12 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BSC Token-Safety Scout — Verify before you trust</title>
+<title>seere — Verify before you trust</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #0f1115; color: #e6e8ec; line-height: 1.5; }
   main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
   h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .hero { width: 100%; border-radius: 12px; border: 1px solid #3a4150; display: block; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 14px; margin: 0 0 4px; }
+  .brand .logo { height: 60px; width: auto; border-radius: 10px; border: 1px solid #3a4150; }
+  .brand h1 { font-size: 1.9rem; margin: 0; line-height: 1.05; }
+  .tagline { margin: 0; font-size: .75rem; letter-spacing: .18em; color: #9aa3af; }
   h2 { font-size: 1.05rem; margin: 28px 0 8px; }
   p.sub { color: #9aa3af; margin: 0 0 16px; }
   .banner { background: #2a2113; border: 1px solid #8a6d1b; border-radius: 8px; padding: 12px 14px; font-size: .9rem; margin: 0 0 20px; }
@@ -54,7 +59,14 @@
 </head>
 <body>
 <main>
-  <h1>BSC Token-Safety Scout</h1>
+  <img class="hero" src="/seere-banner.jpg" alt="seere — Easy for you, bulletproof behind the scenes." onerror="this.style.display='none'">
+  <div class="brand">
+    <img class="logo" src="/seere-logo.jpg" alt="seere logo" onerror="this.style.display='none'">
+    <div>
+      <h1>seere</h1>
+      <p class="tagline">AI SECURITY AGENT</p>
+    </div>
+  </div>
   <p class="sub">Verify the agent before you trust the call. One check, two questions answered: is the caller real, and is the token safe?</p>
 
   <div class="banner"><b>Concordium testnet.</b> This page checks a testnet registration. Testnet identities are mock &mdash; a valid badge here proves a testnet registration, not a real verified human. Nothing on this page moves funds, asks for keys, or takes payment. You paste one thing; every check runs by itself.</div>
@@ -98,7 +110,7 @@
 
 <script>
 "use strict";
-/* BSC Token-Safety Scout — verify page.
+/* seere — verify page.
  * Principle: if the agent can do the work, the user does nothing technical.
  * One input (a badge OR a BSC token address). No wallet, no signing, no CLI,
  * no hash copying. Everything below runs automatically in the browser.

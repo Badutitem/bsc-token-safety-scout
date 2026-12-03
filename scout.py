@@ -575,7 +575,53 @@ def check_goplus(address, cfg):
 # Verdict logic
 # ---------------------------------------------------------------------------
 
-def build_verdict(sourcify, pools, onchain, danger, goplus):
+# Danger signals that describe the proxy mechanism itself (an upgradeTo
+# function in the proxy's own source, or its selector in the proxy's
+# bytecode) — not the behaviour of the token logic behind the proxy.
+# They only block a GO when the implementation behind the proxy has not
+# been proven clean; see the proxy rule in build_verdict.
+PROXY_MECHANISM_SIGNALS = {
+    "upgrade function in source",
+    "contract is upgradeable (proxy)",
+}
+
+
+def check_proxy_implementation(impl_addr, cfg):
+    """Check the contract behind an EIP-1967 proxy.
+
+    Returns dict with:
+      verified  — implementation is verified on Sourcify (exact/partial)
+      status    — the Sourcify status string
+      danger    — danger signals found in the implementation (list), or
+                  None when the implementation could not be checked at all
+                  (no verified source AND no bytecode retrievable)
+      checked   — True only when the danger list was actually computed
+
+    An implementation that cannot be checked is never treated as clean:
+    callers must treat danger=None / checked=False as "not proven clean".
+    """
+    impl_sourcify = check_sourcify(impl_addr, cfg)
+    verified = impl_sourcify["status"] in ("exact_match", "partial_match")
+    danger = None
+    checked = False
+    if impl_sourcify.get("source"):
+        danger = check_danger(impl_sourcify, {"bytecode": None})
+        checked = True
+    else:
+        impl_code = rpc_call("eth_getCode", [impl_addr, "latest"], cfg)
+        if impl_code:
+            danger = check_danger(impl_sourcify, {"bytecode": impl_code})
+            checked = True
+    return {
+        "address": impl_addr,
+        "verified": verified,
+        "status": impl_sourcify["status"],
+        "danger": danger,
+        "checked": checked,
+    }
+
+
+def build_verdict(sourcify, pools, onchain, danger, goplus, proxy_impl=None):
     """Returns (verdict, reasons, not_verified)."""
     reasons = []
     not_verified = []
@@ -600,6 +646,10 @@ def build_verdict(sourcify, pools, onchain, danger, goplus):
         reasons.append("BLOCK: GoPlus flags this token as a honeypot "
                        "(buying works, selling is blocked).")
     warn_signals = [s for s in danger if s["severity"] == "warn"]
+    # Proxy-mechanism signals describe the proxy shell, not the token
+    # logic; they stop a GO only when the proxy is not proven benign.
+    other_warn = [s for s in warn_signals
+                  if s["signal"] not in PROXY_MECHANISM_SIGNALS]
     if (not verified and sourcify["status"] == "unverified"
             and pools["checked"] and not pools["exists"] and warn_signals):
         block = True
@@ -654,14 +704,36 @@ def build_verdict(sourcify, pools, onchain, danger, goplus):
         if goplus["transfer_pausable"]:
             caution = True
             reasons.append("CAUTION: transfers are pausable by the owner.")
-    if onchain.get("eip1967_implementation"):
-        caution = True
-        reasons.append(
-            "CAUTION: EIP-1967 proxy — implementation at "
-            f"{onchain['eip1967_implementation']} can be upgraded by the "
-            "proxy admin.")
+    # --- proxy rule: precise, not blunt ----------------------------------
+    # A proxy alone is not a danger. It blocks a verdict only when the
+    # implementation behind it is not proven clean: unverified, unchecked,
+    # carrying danger signals, or the token itself has other warn signals.
+    # A proxy whose implementation is verified on Sourcify, was actually
+    # scanned, and is clean — with no other warn signals on the token —
+    # is benign: the proxy fact is still listed in the report (NOTE), it
+    # just no longer forces CAUTION.
+    impl_addr = onchain.get("eip1967_implementation")
+    proxy_benign = False
+    if impl_addr:
+        if (proxy_impl and proxy_impl.get("verified")
+                and proxy_impl.get("checked")
+                and not proxy_impl.get("danger")
+                and not other_warn):
+            proxy_benign = True
+            reasons.append(
+                f"NOTE: EIP-1967 proxy — implementation at {impl_addr} "
+                "is verified on Sourcify with no danger signals; "
+                "upgradeable by the proxy admin.")
+        else:
+            caution = True
+            reasons.append(
+                "CAUTION: EIP-1967 proxy — implementation at "
+                f"{impl_addr} can be upgraded by the proxy admin.")
+    # Warn signals that actually block a GO: proxy-mechanism signals count
+    # only when the proxy is not benign.
+    blocking_warn = other_warn if proxy_benign else warn_signals
     owner = onchain.get("owner")
-    if owner and owner != ZERO_ADDRESS and warn_signals:
+    if owner and owner != ZERO_ADDRESS and blocking_warn:
         caution = True
         reasons.append(
             f"CAUTION: contract has a live owner ({owner}) and "
@@ -691,7 +763,7 @@ def build_verdict(sourcify, pools, onchain, danger, goplus):
                    and pools["liquidity_usd"] >= REAL_LIQUIDITY_USD
                    and pools["volume_24h_usd"] > 0
                    and onchain["checked"] and goplus is not None
-                   and not goplus["is_honeypot"] and not warn_signals)
+                   and not goplus["is_honeypot"] and not blocking_warn)
         if core_ok:
             verdict = "GO"
             reasons = positives + reasons
@@ -1029,8 +1101,15 @@ def scan(address, chain=None):
     onchain = check_onchain(address, cfg)
     danger = check_danger(sourcify, onchain)
     goplus = check_goplus(address, cfg)
+    proxy_impl = None
+    if onchain.get("eip1967_implementation"):
+        proxy_impl = check_proxy_implementation(
+            onchain["eip1967_implementation"], cfg)
     verdict, reasons, not_verified = build_verdict(
-        sourcify, pools, onchain, danger, goplus)
+        sourcify, pools, onchain, danger, goplus, proxy_impl)
+    if proxy_impl and proxy_impl.get("status") == "not_verified":
+        not_verified.append(
+            "Implementation verification status (Sourcify unreachable)")
 
     report = {
         "address": address,
@@ -1062,6 +1141,12 @@ def scan(address, chain=None):
         "proxy": {
             "eip1967_implementation":
                 onchain.get("eip1967_implementation"),
+            "implementation_verified":
+                proxy_impl.get("verified") if proxy_impl else None,
+            "implementation_status":
+                proxy_impl.get("status") if proxy_impl else None,
+            "implementation_danger":
+                proxy_impl.get("danger") if proxy_impl else None,
             "goplus_is_proxy": (goplus or {}).get("is_proxy"),
         },
         "goplus": goplus,

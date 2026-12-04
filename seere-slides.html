@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>seere — AI Security Agent</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue: #0284C7;
+    --blue-bright: #38BDF8;
+    --navy: #0A1628;
+    --navy-2: #0E2238;
+    --card: #122C46;
+    --text: #E8F1F8;
+    --muted: #9DB4C6;
+    --green: #34D399;
+    --amber: #FBBF24;
+    --red: #F87171;
+  }
+  html, body { background: #050D18; color: var(--text); font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  body { padding: 32px 20px 48px; }
+  .deck { max-width: 960px; margin: 0 auto; }
+  .slide {
+    background: linear-gradient(160deg, var(--navy-2) 0%, var(--navy) 100%);
+    border: 1px solid #1E4A6B;
+    border-radius: 18px;
+    padding: 56px 60px;
+    margin-bottom: 28px;
+    min-height: 540px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    position: relative;
+    overflow: hidden;
+  }
+  .slide::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--blue), var(--blue-bright));
+  }
+  .kicker {
+    color: var(--blue-bright);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+  }
+  h1 { font-size: 64px; line-height: 1.05; letter-spacing: -1px; }
+  h1 .accent { color: var(--blue-bright); }
+  h2 { font-size: 38px; line-height: 1.15; letter-spacing: -0.5px; margin-bottom: 20px; }
+  h2 .accent { color: var(--blue-bright); }
+  .tagline { font-size: 22px; color: var(--muted); margin-top: 22px; line-height: 1.5; }
+  .tagline strong { color: var(--text); }
+  p, li { font-size: 18px; line-height: 1.6; color: #C9DCEB; }
+  .lead { font-size: 21px; line-height: 1.55; color: #D6E6F2; }
+  ul { list-style: none; }
+  ul li { padding-left: 28px; position: relative; margin-bottom: 14px; }
+  ul li::before { content: "▸"; position: absolute; left: 0; color: var(--blue-bright); font-weight: 700; }
+  .num { font-size: 13px; color: var(--muted); position: absolute; bottom: 18px; right: 26px; letter-spacing: 1px; }
+  .brand { font-size: 13px; color: var(--muted); position: absolute; bottom: 18px; left: 26px; letter-spacing: 2px; text-transform: uppercase; }
+
+  /* problem cards */
+  .problems { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 28px; }
+  .problem-card {
+    background: var(--card);
+    border: 1px solid #1E4A6B;
+    border-radius: 12px;
+    padding: 22px 20px;
+  }
+  .problem-card .icon { font-size: 26px; margin-bottom: 10px; }
+  .problem-card h3 { font-size: 18px; margin-bottom: 8px; color: var(--text); }
+  .problem-card p { font-size: 15px; line-height: 1.5; color: var(--muted); }
+
+  /* input chips */
+  .inputs { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0; }
+  .chip {
+    background: var(--card);
+    border: 1px solid var(--blue);
+    border-radius: 999px;
+    padding: 10px 18px;
+    font-size: 16px;
+    font-family: ui-monospace, Consolas, monospace;
+    color: var(--blue-bright);
+  }
+  .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+  .answer {
+    background: var(--card);
+    border: 1px solid #1E4A6B;
+    border-radius: 12px;
+    padding: 22px;
+  }
+  .answer h3 { font-size: 17px; margin-bottom: 8px; }
+  .answer p { font-size: 15px; color: var(--muted); }
+
+  /* steps */
+  .steps { counter-reset: step; margin-top: 10px; }
+  .step {
+    display: flex; gap: 18px; align-items: flex-start;
+    padding: 13px 0; border-bottom: 1px solid #1B3A55;
+  }
+  .step:last-child { border-bottom: none; }
+  .step-n {
+    flex: 0 0 38px; height: 38px; border-radius: 50%;
+    background: var(--blue); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 17px; margin-top: 2px;
+  }
+  .step h3 { font-size: 18px; margin-bottom: 3px; }
+  .step p { font-size: 15px; color: var(--muted); }
+
+  /* stats */
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
+  .stat-block {
+    background: var(--card);
+    border: 1px solid #1E4A6B;
+    border-radius: 14px;
+    padding: 24px;
+  }
+  .stat-block h3 { font-size: 15px; letter-spacing: 2px; text-transform: uppercase; color: var(--blue-bright); margin-bottom: 6px; }
+  .stat-block .total { font-size: 42px; font-weight: 800; line-height: 1.1; }
+  .stat-block .total small { font-size: 16px; font-weight: 400; color: var(--muted); }
+  .stat-block .scan-time { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+  .stat-row { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #1B3A55; font-size: 16px; }
+  .stat-row .label { color: #C9DCEB; }
+  .stat-row .value { font-weight: 700; }
+  .ok { color: var(--green); }
+  .warn { color: var(--amber); }
+  .bad { color: var(--red); }
+  .note { font-size: 14px; color: var(--muted); margin-top: 18px; line-height: 1.5; }
+
+  /* api */
+  code, .code {
+    font-family: ui-monospace, Consolas, "Courier New", monospace;
+    background: #071A2C;
+    border: 1px solid #1E4A6B;
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: block;
+    font-size: 15px;
+    color: var(--blue-bright);
+    margin: 12px 0;
+    word-break: break-all;
+    line-height: 1.5;
+  }
+  code.inline { display: inline; padding: 2px 7px; font-size: 15px; }
+  .api-q { background: var(--card); border-left: 4px solid var(--blue); border-radius: 8px; padding: 16px 20px; margin-top: 18px; font-size: 18px; font-style: italic; color: #D6E6F2; }
+
+  /* honesty */
+  .limits { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px; }
+  .limit {
+    background: var(--card);
+    border: 1px solid #1E4A6B;
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .limit h3 { font-size: 17px; margin-bottom: 6px; }
+  .limit p { font-size: 15px; color: var(--muted); }
+  .limit .cross { color: var(--red); font-weight: 700; }
+
+  /* links */
+  .links { margin-top: 22px; }
+  .links a { color: var(--blue-bright); text-decoration: none; word-break: break-all; }
+  .links a:hover { text-decoration: underline; }
+  .links li { font-size: 16px; margin-bottom: 12px; }
+  .links li::before { content: "↗"; }
+  .links .lbl { color: var(--muted); font-size: 15px; display: block; }
+  .path { margin-top: 22px; background: var(--card); border: 1px solid var(--blue); border-radius: 12px; padding: 20px 22px; }
+  .path h3 { font-size: 17px; margin-bottom: 8px; color: var(--blue-bright); }
+  .path p { font-size: 15px; color: #C9DCEB; }
+  .path code.inline { color: var(--text); }
+
+  .foot { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .foot a { color: var(--blue-bright); text-decoration: none; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .slide { page-break-after: always; margin-bottom: 0; border-radius: 0; min-height: 90vh; }
+    .slide:last-child { page-break-after: auto; }
+    .foot { display: none; }
+  }
+  @media (max-width: 640px) {
+    .slide { padding: 36px 24px; min-height: 0; }
+    h1 { font-size: 44px; }
+    h2 { font-size: 28px; }
+    .problems, .answers, .stats-grid, .limits { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- 1. TITLE -->
+  <section class="slide">
+    <div class="kicker">Concordium × Encode · Trusted Agents Hackathon</div>
+    <h1>seere<span class="accent">.</span><br>AI SECURITY<br>AGENT</h1>
+    <p class="tagline"><strong>“EASY FOR YOU, BULLETPROOF BEHIND THE SCENES.”</strong><br>
+    Paste a badge, a token address, or an agent id — seere tells you in seconds whether the agent in front of you is the real one, and whether the token is safe.</p>
+    <span class="brand">seere</span><span class="num">01 / 08</span>
+  </section>
+
+  <!-- 2. PROBLEM -->
+  <section class="slide">
+    <div class="kicker">The problem</div>
+    <h2>A “Verified by Concordium” badge <span class="accent">can’t be trusted blind.</span></h2>
+    <p class="lead">A badge is a claim, not a proof. Anyone can show one — the question is whether it still checks out right now.</p>
+    <div class="problems">
+      <div class="problem-card">
+        <div class="icon">🪪</div>
+        <h3>Cards can be copied</h3>
+        <p>An agent card is just data. A copycat can serve the same card from a different wallet and look identical.</p>
+      </div>
+      <div class="problem-card">
+        <div class="icon">📡</div>
+        <h3>Endpoints can die</h3>
+        <p>The URL on the card can go dark, move, or answer for a different agent — with no warning to the user.</p>
+      </div>
+      <div class="problem-card">
+        <div class="icon">#️⃣</div>
+        <h3>Hashes can drift</h3>
+        <p>Card content can change without the on-chain record being updated, so the badge and the agent no longer match.</p>
+      </div>
+    </div>
+    <span class="brand">seere</span><span class="num">02 / 08</span>
+  </section>
+
+  <!-- 3. PRODUCT -->
+  <section class="slide">
+    <div class="kicker">The product</div>
+    <h2>One input. <span class="accent">Two answers.</span></h2>
+    <p class="lead">No wallet connect, no signup, no jargon. Paste one thing and get a verdict.</p>
+    <div class="inputs">
+      <span class="chip">badge URL</span>
+      <span class="chip">token address</span>
+      <span class="chip">&lt;index, subindex&gt;</span>
+    </div>
+    <div class="answers">
+      <div class="answer">
+        <h3>🛡️ Is this agent real or a copycat?</h3>
+        <p>seere re-verifies the badge against the on-chain registry live — card hash, owner wallet, payout address, endpoint.</p>
+      </div>
+      <div class="answer">
+        <h3>🪙 Is this token safe or not?</h3>
+        <p>Token safety scan with a clear verdict. Concordium-native tokens are capped at CAUTION — never a clean GO.</p>
+      </div>
+    </div>
+    <span class="brand">seere</span><span class="num">03 / 08</span>
+  </section>
+
+  <!-- 4. BADGE CHECK -->
+  <section class="slide">
+    <div class="kicker">How a badge is checked</div>
+    <h2>The badge check, <span class="accent">in 5 steps.</span></h2>
+    <div class="steps">
+      <div class="step"><div class="step-n">1</div><div><h3>Trusted registry contract</h3><p>The badge must resolve to the known Concordium agent registry contract — not an impersonator contract.</p></div></div>
+      <div class="step"><div class="step-n">2</div><div><h3>Status is Active</h3><p>The on-chain record must be Active at check time. Inactive or revoked records fail immediately.</p></div></div>
+      <div class="step"><div class="step-n">3</div><div><h3>SHA-256 card vs on-chain</h3><p>The served card is hashed and compared to the hash stored on-chain. Any drift is a mismatch.</p></div></div>
+      <div class="step"><div class="step-n">4</div><div><h3>Payout = owner wallet</h3><p>The payout address on the card must equal the registered owner wallet — a copycat can’t fake the owner.</p></div></div>
+      <div class="step"><div class="step-n">5</div><div><h3>Copycat rejected</h3><p>Same card served by a different wallet, or with a different hash, is rejected as a copycat — not warned, rejected.</p></div></div>
+    </div>
+    <span class="brand">seere</span><span class="num">04 / 08</span>
+  </section>
+
+  <!-- 5. WATCHDOG BOARD -->
+  <section class="slide">
+    <div class="kicker">Watchdog board — full-registry scan</div>
+    <h2>Every agent in the registry, <span class="accent">checked.</span></h2>
+    <div class="stats-grid">
+      <div class="stat-block">
+        <h3>Testnet</h3>
+        <div class="total">1,722 <small>agents</small></div>
+        <div class="scan-time">Scan 4 Dec 2026, 03:14–04:02 UTC</div>
+        <div class="stat-row"><span class="label">Healthy</span><span class="value ok">1,005</span></div>
+        <div class="stat-row"><span class="label">Unreachable</span><span class="value warn">690</span></div>
+        <div class="stat-row"><span class="label">Hash mismatch</span><span class="value bad">25</span></div>
+        <div class="stat-row"><span class="label">Copycat</span><span class="value ok">0</span></div>
+      </div>
+      <div class="stat-block">
+        <h3>Mainnet</h3>
+        <div class="total">5,697 <small>agents</small></div>
+        <div class="scan-time">Scan 3 Dec 2026, 23:32 UTC</div>
+        <div class="stat-row"><span class="label">Healthy</span><span class="value ok">4,793</span></div>
+        <div class="stat-row"><span class="label">Unreachable</span><span class="value warn">845</span></div>
+        <div class="stat-row"><span class="label">Hash mismatch</span><span class="value bad">59</span></div>
+        <div class="stat-row"><span class="label">Copycat</span><span class="value ok">0</span></div>
+      </div>
+    </div>
+    <p class="note">Unreachable is an upper bound — a share of those endpoints is transiently down (timeouts, slow hosts), not necessarily dead. Hash mismatch is the hard signal: the served card no longer matches the on-chain record.</p>
+    <span class="brand">seere</span><span class="num">05 / 08</span>
+  </section>
+
+  <!-- 6. PUBLIC API -->
+  <section class="slide">
+    <div class="kicker">Public API — for other agents</div>
+    <h2>Ask seere: <span class="accent">“is this agent healthy right now?”</span></h2>
+    <p class="lead">Any agent or app can query the watchdog before trusting a badge — no key, no login.</p>
+    <span class="code">GET /watchdog/api/status</span>
+    <p>Board status: latest scan time, totals per network, healthy / unreachable / mismatch / copycat counts.</p>
+    <span class="code">GET /watchdog/api/agent?network=&amp;token_id=</span>
+    <p>Per-agent verdict: <code class="inline">network=testnet&amp;token_id=1700</code> returns that agent’s live health, hash match, and endpoint status.</p>
+    <div class="api-q">“Before I pay this agent, is its badge still valid?” — one GET, one answer.</div>
+    <span class="brand">seere</span><span class="num">06 / 08</span>
+  </section>
+
+  <!-- 7. HONESTY / LIMITS -->
+  <section class="slide">
+    <div class="kicker">Honesty — what seere does not do</div>
+    <h2>What we <span class="accent">don’t</span> claim.</h2>
+    <p class="lead">A security tool that over-claims is worse than one that says nothing. These are the hard limits, stated plainly.</p>
+    <div class="limits">
+      <div class="limit"><h3><span class="cross">✕</span> No x402 payments</h3><p>seere does not process or settle x402 payments. No payment flow is built or claimed.</p></div>
+      <div class="limit"><h3><span class="cross">✕</span> No CIS-8 binding</h3><p>seere does not bind agent identity to CIS-8 token mechanics. That integration is not implemented.</p></div>
+      <div class="limit"><h3><span class="cross">✕</span> No on-chain enforcement</h3><p>The watchdog observes and publishes. It does not revoke, block, or enforce anything on-chain.</p></div>
+      <div class="limit"><h3><span class="cross">✕</span> Concordium tokens never GO</h3><p>A Concordium-native token is capped at CAUTION, always — never a clean GO verdict, whatever the scan shows.</p></div>
+    </div>
+    <span class="brand">seere</span><span class="num">07 / 08</span>
+  </section>
+
+  <!-- 8. LINKS + PATH TO MAINNET -->
+  <section class="slide">
+    <div class="kicker">Links &amp; path to mainnet</div>
+    <h2>Try it live. <span class="accent">Then mainnet.</span></h2>
+    <ul class="links">
+      <li><span class="lbl">Live app — verify a badge / token</span><a href="https://bsc-token-safety-scout.vercel.app/verify.html">https://bsc-token-safety-scout.vercel.app/verify.html</a></li>
+      <li><span class="lbl">Watchdog board</span><a href="https://bsc-token-safety-scout.vercel.app/watchdog.html">https://bsc-token-safety-scout.vercel.app/watchdog.html</a></li>
+      <li><span class="lbl">Watchdog API</span><a href="https://bsc-token-safety-scout.vercel.app/watchdog/api/status">https://bsc-token-safety-scout.vercel.app/watchdog/api/status</a></li>
+      <li><span class="lbl">Source code</span><a href="https://github.com/Badutitem/bsc-token-safety-scout">https://github.com/Badutitem/bsc-token-safety-scout</a></li>
+    </ul>
+    <div class="path">
+      <h3>Our agent, on testnet today</h3>
+      <p>Token <code class="inline">1700</code>, badge <code class="inline">JyP9Wyvf6eH86fGqyhfK4</code> — CIS-8004 testnet <code class="inline">&lt;12802,0&gt;</code>.</p>
+      <h3 style="margin-top:14px;">Path to mainnet</h3>
+      <p>Re-register in CIS-8004 <code class="inline">&lt;10082,0&gt;</code> on mainnet, with our real identity — same card, same checks, real stakes.</p>
+    </div>
+    <span class="brand">seere</span><span class="num">08 / 08</span>
+  </section>
+
+</div>
+<p class="foot">seere — AI Security Agent · Concordium × Encode Trusted Agents Hackathon · <a href="https://bsc-token-safety-scout.vercel.app/verify.html">Live app</a></p>
+</body>
+</html>

@@ -79,17 +79,6 @@ def _serve_watchdog_page(start_response):
         return _respond(start_response, 404, {"error": "not found"})
 
 
-def _serve_slides(start_response):
-    # The slides are a static file at the repo root (Encode wants a URL).
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                        "seere-slides.html")
-    try:
-        with open(path, "rb") as f:
-            return _respond_html(start_response, 200, f.read())
-    except OSError:
-        return _respond(start_response, 404, {"error": "not found"})
-
-
 def _serve_watchdog_file(start_response, name):
     # Board data files (latest/flagged/lookup JSON per network). The
     # allowlist lives in watchdog_api: no traversal, no other files.
@@ -182,11 +171,6 @@ def app(environ, start_response):
             return _respond(start_response, 405, {"error": "GET only"})
         return _serve_watchdog_page(start_response)
 
-    if path == "/seere-slides.html":
-        if method != "GET":
-            return _respond(start_response, 405, {"error": "GET only"})
-        return _serve_slides(start_response)
-
     if path == "/watchdog/api/status":
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -216,7 +200,6 @@ def app(environ, start_response):
                        "GET /verify.html",
                        "GET /watchdog.html",
                        "GET /seere-audit-check",
-                       "GET /seere-slides.html",
                        "GET /watchdog/api/status",
                        "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>"],
         })

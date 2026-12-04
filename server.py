@@ -94,9 +94,6 @@ class Handler(BaseHTTPRequestHandler):
         if route in ("/seere-audit-check", "/seere-audit-check.html"):
             self._send_file("watchdog.html", "text/html; charset=utf-8")
             return
-        if route == "/seere-slides.html":
-            self._send_file("seere-slides.html", "text/html; charset=utf-8")
-            return
         if route == "/watchdog/api/status":
             try:
                 self._send_json(200, watchdog_api.status())
@@ -164,7 +161,6 @@ class Handler(BaseHTTPRequestHandler):
                                          "GET /verify.html",
                                          "GET /watchdog.html",
                                          "GET /seere-audit-check",
-                                         "GET /seere-slides.html",
                                          "GET /watchdog/api/status",
                                          "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
                                          "GET /seere-logo.jpg",

@@ -8,6 +8,9 @@
    when absent the chain is auto-detected server-side. A Concordium
    contract <index,subindex> takes the CCD leg instead.)
   GET  /verify.html      -> the one-page verifier (static file, repo root)
+  GET  /watchdog.html    -> the Registry Watchdog board (static file)
+  GET  /watchdog/api/status -> counts + scanned_at for both networks
+  GET  /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>
   GET  /seere-logo.jpg   -> product logo (static file, repo root)
   GET  /seere-banner.jpg -> product banner (static file, repo root)
 
@@ -21,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 import scout
+import watchdog_api
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -83,6 +87,58 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/verify.html":
             self._send_file("verify.html", "text/html; charset=utf-8")
             return
+        if route == "/watchdog.html":
+            self._send_file("watchdog.html", "text/html; charset=utf-8")
+            return
+        if route == "/watchdog/api/status":
+            try:
+                self._send_json(200, watchdog_api.status())
+            except OSError as exc:
+                self._send_json(502, {
+                    "error": f"watchdog snapshots unavailable: {exc}"})
+            return
+        if route == "/watchdog/api/agent":
+            network = (parse_qs(parsed.query).get("network") or [None])[0]
+            token_id = (parse_qs(parsed.query).get("token_id") or [None])[0]
+            if network not in ("testnet", "mainnet"):
+                self._send_json(400, {
+                    "error": "network must be testnet or mainnet"})
+                return
+            if token_id is None:
+                self._send_json(400, {"error": "missing 'token_id'"})
+                return
+            try:
+                rec = watchdog_api.lookup_agent(network, token_id)
+            except OSError as exc:
+                self._send_json(502, {
+                    "error": f"watchdog snapshots unavailable: {exc}"})
+                return
+            if rec is None:
+                self._send_json(404, {
+                    "error": f"no agent with token_id {token_id} on "
+                             f"{network} in the latest scan",
+                    "network": network, "token_id": token_id})
+                return
+            self._send_json(200, rec)
+            return
+        if route.startswith("/watchdog/") and route.endswith(".json"):
+            path = watchdog_api.watchdog_file(route[len("/watchdog/"):])
+            if path is None:
+                self._send_json(404, {"error": "not found"})
+                return
+            try:
+                with open(path, "rb") as f:
+                    body = f.read()
+            except OSError:
+                self._send_json(404, {"error": "not found"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if route == "/seere-logo.jpg":
             self._send_file("seere-logo.jpg", "image/jpeg")
             return
@@ -99,6 +155,9 @@ class Handler(BaseHTTPRequestHandler):
                                          "POST /scan {address}",
                                          "GET /scan?address=0x...",
                                          "GET /verify.html",
+                                         "GET /watchdog.html",
+                                         "GET /watchdog/api/status",
+                                         "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
                                          "GET /seere-logo.jpg",
                                          "GET /seere-banner.jpg"]})
 

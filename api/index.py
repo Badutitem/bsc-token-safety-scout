@@ -25,6 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import scout  # noqa: E402
+import watchdog_api  # noqa: E402
 
 _STATUS = {
     200: "200 OK",
@@ -67,6 +68,66 @@ def _serve_verify(start_response):
         return _respond(start_response, 404, {"error": "not found"})
 
 
+def _serve_watchdog_page(start_response):
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "watchdog.html")
+    try:
+        with open(path, "rb") as f:
+            return _respond_html(start_response, 200, f.read())
+    except OSError:
+        return _respond(start_response, 404, {"error": "not found"})
+
+
+def _serve_watchdog_file(start_response, name):
+    # Board data files (latest/flagged/lookup JSON per network). The
+    # allowlist lives in watchdog_api: no traversal, no other files.
+    path = watchdog_api.watchdog_file(name)
+    if path is None:
+        return _respond(start_response, 404, {"error": "not found"})
+    try:
+        with open(path, "rb") as f:
+            body = f.read()
+    except OSError:
+        return _respond(start_response, 404, {"error": "not found"})
+    start_response(_STATUS[200], [
+        ("Content-Type", "application/json"),
+        ("Content-Length", str(len(body))),
+        ("Access-Control-Allow-Origin", "*"),
+        ("Cache-Control", "public, max-age=60"),
+    ])
+    return [body]
+
+
+def _watchdog_status(start_response):
+    try:
+        return _respond(start_response, 200, watchdog_api.status())
+    except OSError as exc:
+        return _respond(start_response, 502, {
+            "error": f"watchdog snapshots unavailable: {exc}"})
+
+
+def _watchdog_agent(start_response, qs):
+    network = (qs.get("network") or [None])[0]
+    token_id = (qs.get("token_id") or [None])[0]
+    if network not in ("testnet", "mainnet"):
+        return _respond(start_response, 400, {
+            "error": "network must be testnet or mainnet"})
+    if token_id is None:
+        return _respond(start_response, 400, {"error": "missing 'token_id'"})
+    try:
+        rec = watchdog_api.lookup_agent(network, token_id)
+    except OSError as exc:
+        return _respond(start_response, 502, {
+            "error": f"watchdog snapshots unavailable: {exc}"})
+    if rec is None:
+        return _respond(start_response, 404, {
+            "error": f"no agent with token_id {token_id} on {network} "
+                     f"in the latest scan",
+            "network": network,
+            "token_id": token_id})
+    return _respond(start_response, 200, rec)
+
+
 def _scan(start_response, address, chain=None):
     if not address:
         return _respond(start_response, 400, {"error": "missing 'address'"})
@@ -99,6 +160,28 @@ def app(environ, start_response):
             return _respond(start_response, 405, {"error": "GET only"})
         return _serve_verify(start_response)
 
+    if path == "/watchdog.html":
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        return _serve_watchdog_page(start_response)
+
+    if path == "/watchdog/api/status":
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        return _watchdog_status(start_response)
+
+    if path == "/watchdog/api/agent":
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        from urllib.parse import parse_qs
+        return _watchdog_agent(
+            start_response, parse_qs(environ.get("QUERY_STRING", "")))
+
+    if path.startswith("/watchdog/") and path.endswith(".json"):
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        return _serve_watchdog_file(start_response, path[len("/watchdog/"):])
+
     if path in ("/", "/health"):
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -108,7 +191,10 @@ def app(environ, start_response):
             "routes": ["GET /health",
                        "POST /scan {\"address\": \"0x...\"}",
                        "GET /scan?address=0x...",
-                       "GET /verify.html"],
+                       "GET /verify.html",
+                       "GET /watchdog.html",
+                       "GET /watchdog/api/status",
+                       "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>"],
         })
 
     if path == "/scan":

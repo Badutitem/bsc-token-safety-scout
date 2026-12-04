@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>seere — Registry Watchdog</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #0f1115; color: #e6e8ec; line-height: 1.5; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .hero { width: 100%; border-radius: 12px; border: 1px solid #3a4150; display: block; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 14px; margin: 0 0 4px; }
+  .brand .logo { height: 60px; width: auto; border-radius: 10px; border: 1px solid #3a4150; }
+  .brand h1 { font-size: 1.9rem; margin: 0; line-height: 1.05; }
+  .tagline { margin: 0; font-size: .75rem; letter-spacing: .18em; color: #9aa3af; }
+  p.sub { color: #9aa3af; margin: 0 0 16px; }
+  .scanline { background: #15181f; border: 1px solid #3a4150; border-radius: 8px; padding: 12px 14px; font-size: .92rem; margin: 0 0 20px; }
+  .scanline b { color: #fff; }
+  .scanline .net { display: block; margin: 2px 0; }
+  .scanline .mono { font-family: ui-monospace, monospace; font-size: .85rem; }
+  h2 { font-size: 1.05rem; margin: 28px 0 8px; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; }
+  .netcard { flex: 1 1 380px; border: 1px solid #3a4150; border-radius: 12px; padding: 16px; background: #15181f; }
+  .netcard h3 { margin: 0 0 2px; font-size: 1.1rem; }
+  .netcard .scanned { color: #9aa3af; font-size: .82rem; margin: 0 0 12px; }
+  .netcard .scanned .mono { font-family: ui-monospace, monospace; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: #0f1115; border: 1px solid #232833; border-radius: 8px; padding: 10px 12px; }
+  .stat .num { font-size: 1.35rem; font-weight: 800; line-height: 1.1; }
+  .stat .lbl { font-size: .78rem; color: #9aa3af; }
+  .stat.ok .num { color: #4ade80; }
+  .stat.bad .num { color: #f87171; }
+  .stat.warn .num { color: #fbbf24; }
+  .stat.zero .num { color: #4ade80; }
+  .caveat { background: #2a2113; border: 1px solid #8a6d1b; border-radius: 8px; padding: 12px 14px; font-size: .9rem; margin: 20px 0 0; }
+  .caveat b { color: #f5c542; }
+  .caveat ul { margin: 8px 0 0; padding-left: 18px; }
+  .caveat li { margin: 4px 0; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; align-items: center; }
+  .filters select, .filters input[type=text] { padding: 8px 10px; border-radius: 8px; border: 1px solid #3a4150; background: #171a21; color: #e6e8ec; font: 14px/1.4 system-ui, sans-serif; }
+  .filters input[type=text] { flex: 1 1 220px; font-family: ui-monospace, monospace; }
+  .filters .count { color: #9aa3af; font-size: .85rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th, td { text-align: left; padding: 8px 10px; border-top: 1px solid #232833; vertical-align: top; }
+  th { color: #9aa3af; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; }
+  td.mono { font-family: ui-monospace, monospace; font-size: .8rem; word-break: break-all; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; }
+  .pill.unreachable { background: #3a1d1d; color: #f87171; }
+  .pill.hash_mismatch { background: #33270a; color: #fbbf24; }
+  .pill.copycat { background: #3a1d1d; color: #f87171; }
+  .pill.unchecked { background: #232833; color: #9aa3af; }
+  button.more { margin-top: 14px; width: 100%; padding: 11px; font-size: .95rem; font-weight: 600; border: 1px solid #3a4150; border-radius: 10px; background: #1d2230; color: #c6cdd8; cursor: pointer; }
+  button.more:hover { border-color: #4f7cff; color: #fff; }
+  .muted { color: #9aa3af; font-size: .85rem; }
+  .links { margin-top: 28px; font-size: .85rem; color: #9aa3af; }
+  .links a { color: #7aa2ff; }
+  details { margin-top: 24px; border-top: 1px solid #232833; padding-top: 12px; }
+  details summary { cursor: pointer; color: #c6cdd8; font-weight: 600; }
+  details ol { font-size: .9rem; color: #b9c0cb; }
+  @media (max-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <img class="hero" src="/seere-banner.jpg" alt="seere — Easy for you, bulletproof behind the scenes." onerror="this.style.display='none'">
+  <div class="brand">
+    <img class="logo" src="/seere-logo.jpg" alt="seere logo" onerror="this.style.display='none'">
+    <div>
+      <h1>seere</h1>
+      <p class="tagline">AI SECURITY AGENT</p>
+    </div>
+  </div>
+  <p class="sub">Registry Watchdog — every agent on the Concordium Agent Registry, checked live: is its card reachable, does the served card still match the on-chain hash, and is the same card claimed by a different owner? Read-only; nothing here moves funds or asks for keys.</p>
+
+  <div class="scanline">
+    <span class="net"><b>Testnet</b> last full scan: <span class="mono">2026-12-03T23:11:07.856651+00:00</span> (2026-12-04 06:11 WIB)</span>
+    <span class="net"><b>Mainnet</b> last full scan: <span class="mono">2026-12-03T23:32:46.966689+00:00</span> (2026-12-04 06:32 WIB)</span>
+    <span class="muted">A new scan replaces these numbers. Anything below is only as fresh as the scan above.</span>
+  </div>
+
+  <div class="cards">
+    <section class="netcard" aria-label="Testnet summary">
+      <h3>Testnet</h3>
+      <p class="scanned">Scanned <span class="mono">2026-12-03T23:11:07.856651+00:00</span> &middot; finished 2026-12-03T23:32:46.750244+00:00 &middot; Active 1403 / Revoked 313</p>
+      <div class="grid">
+        <div class="stat"><div class="num">1716</div><div class="lbl">agents checked</div></div>
+        <div class="stat ok"><div class="num">1080</div><div class="lbl">healthy (card OK)</div></div>
+        <div class="stat bad"><div class="num">602</div><div class="lbl">unreachable at check time</div></div>
+        <div class="stat warn"><div class="num">30</div><div class="lbl">hash mismatch</div></div>
+        <div class="stat zero"><div class="num">0</div><div class="lbl">copycat (0 groups)</div></div>
+        <div class="stat"><div class="num">4</div><div class="lbl">unchecked</div></div>
+      </div>
+      <p class="muted" style="margin:12px 0 0">636 flagged in total (unreachable + hash mismatch + unchecked + copycat).</p>
+    </section>
+    <section class="netcard" aria-label="Mainnet summary">
+      <h3>Mainnet</h3>
+      <p class="scanned">Scanned <span class="mono">2026-12-03T23:32:46.966689+00:00</span> &middot; finished 2026-12-04T00:17:00.013656+00:00 &middot; Active 5688 / Revoked 9</p>
+      <div class="grid">
+        <div class="stat"><div class="num">5697</div><div class="lbl">agents checked</div></div>
+        <div class="stat ok"><div class="num">4793</div><div class="lbl">healthy (card OK)</div></div>
+        <div class="stat bad"><div class="num">845</div><div class="lbl">unreachable at check time</div></div>
+        <div class="stat warn"><div class="num">59</div><div class="lbl">hash mismatch</div></div>
+        <div class="stat zero"><div class="num">0</div><div class="lbl">copycat (0 groups)</div></div>
+        <div class="stat"><div class="num">0</div><div class="lbl">unchecked</div></div>
+      </div>
+      <p class="muted" style="margin:12px 0 0">904 flagged in total (unreachable + hash mismatch + unchecked + copycat).</p>
+    </section>
+  </div>
+
+  <div class="caveat"><b>Read the verdicts conservatively.</b>
+    <ul>
+      <li><b>Copycat</b> means only this: the same card hash (SHA-256) is registered under two or more <i>different</i> owner accounts. Same-owner re-registration is normal and is never flagged. None found in either network in this scan.</li>
+      <li><b>Hash mismatch</b> means the card served at the agent&rsquo;s URL no longer matches the hash recorded on-chain — the card changed, or the hash was not updated. It is <i>not</i> an accusation of fraud.</li>
+      <li><b>Unreachable</b> means the card could not be fetched at the time that agent was checked (see <i>checked at</i> per row). Some of it is transient — at least one agent that failed during the scan answered normally on re-check — so the unreachable total is an <i>upper bound</i>, not a final death count. A re-scan is what tightens it.</li>
+      <li><b>Unchecked</b> means the check could not be performed (for example no on-chain hash to compare against). An unperformed check is recorded as unchecked, never as a pass.</li>
+    </ul>
+  </div>
+
+  <h2>Flagged agents</h2>
+  <div class="filters">
+    <select id="fNetwork" aria-label="Network filter">
+      <option value="both">Both networks</option>
+      <option value="testnet">Testnet only</option>
+      <option value="mainnet">Mainnet only</option>
+    </select>
+    <select id="fVerdict" aria-label="Verdict filter">
+      <option value="all">All verdicts</option>
+      <option value="unreachable">Unreachable</option>
+      <option value="hash_mismatch">Hash mismatch</option>
+      <option value="copycat">Copycat</option>
+      <option value="unchecked">Unchecked</option>
+    </select>
+    <input type="text" id="fSearch" placeholder="Search token_id or owner…" spellcheck="false" autocomplete="off">
+    <span class="count" id="fCount"></span>
+  </div>
+  <div id="flagTableWrap">
+    <table>
+      <thead><tr><th>Token</th><th>Network</th><th>Verdict</th><th>Owner</th><th>Evidence</th><th>Checked at (UTC)</th></tr></thead>
+      <tbody id="flagBody"><tr><td colspan="6" class="muted">Loading flagged agents…</td></tr></tbody>
+    </table>
+    <button class="more hidden" id="moreBtn" type="button">Show more</button>
+  </div>
+  <p class="muted" id="flagNote"></p>
+
+  <details>
+    <summary>How this watchdog works (all read-only)</summary>
+    <ol>
+      <li><b>Agent list</b> comes from the official Concordium Agent Registry indexer (<span class="mono">agent-registry-indexer.concordium.com</span>), paginated until its total is reached.</li>
+      <li><b>Liveness:</b> each agent&rsquo;s <span class="mono">agent_uri</span> is fetched (5&nbsp;s timeout, parallel). A dead link or timeout is &ldquo;unreachable at &lt;check time&gt;&rdquo;, never a pass. Cards embedded as <span class="mono">data:</span> URIs are decoded locally, not fetched.</li>
+      <li><b>Hash match:</b> the served card bytes are hashed locally (SHA-256, same method as the badge verifier) and compared to the on-chain <span class="mono">metadata_hash_hex</span>.</li>
+      <li><b>Copycat:</b> agents are grouped by on-chain hash; a group is flagged only when the same hash appears under two or more different owners.</li>
+      <li><b>Refresh:</b> the scan re-runs on a schedule; this page and the API below always serve the newest snapshot. No transactions, no signing, no money moves.</li>
+    </ol>
+  </details>
+
+  <div class="links">
+    Public API: <a href="/watchdog/api/status">/watchdog/api/status</a> &middot;
+    <a href="/watchdog/api/agent?network=testnet&amp;token_id=1715">/watchdog/api/agent?network=testnet&amp;token_id=1715</a> &middot;
+    <a href="/verify.html">Verify a badge</a> &middot;
+    <a href="https://github.com/Badutitem/bsc-token-safety-scout" target="_blank" rel="noopener">Source repo</a>
+  </div>
+</main>
+
+<script>
+"use strict";
+(function () {
+  var PAGE = 100;
+  var all = [];
+  var shown = 0;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function shortHash(h) { return h ? h.slice(0, 12) + "…" : "—"; }
+  function shortOwner(o) { return o ? o.slice(0, 12) + "…" + o.slice(-4) : "—"; }
+
+  function evidence(r) {
+    if (r.verdict === "hash_mismatch") {
+      return "Card changed / hash not updated — served SHA-256 " + shortHash(r.local_sha256) +
+        " ≠ on-chain " + shortHash(r.metadata_hash_hex) + ".";
+    }
+    if (r.verdict === "copycat") {
+      return "Same card hash registered under a different owner account.";
+    }
+    if (r.verdict === "unreachable") {
+      var why = r.fetch_error || ("HTTP " + (r.http_status != null ? r.http_status : "?"));
+      return "Unreachable at " + (r.checked_at || "?") + " — " + why + ".";
+    }
+    return "Could not be compared — " + (r.fetch_error || "no on-chain hash to compare against") + ".";
+  }
+
+  function filtered() {
+    var net = document.getElementById("fNetwork").value;
+    var ver = document.getElementById("fVerdict").value;
+    var q = (document.getElementById("fSearch").value || "").trim().toLowerCase();
+    return all.filter(function (r) {
+      if (net !== "both" && r.network !== net) return false;
+      if (ver !== "all" && r.verdict !== ver) return false;
+      if (q && String(r.token_id).indexOf(q) === -1 &&
+          (r.owner_account || "").toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+
+  function render(reset) {
+    var rows = filtered();
+    if (reset) shown = 0;
+    var body = document.getElementById("flagBody");
+    var slice = rows.slice(0, shown + PAGE);
+    shown = slice.length;
+    var html = "";
+    slice.forEach(function (r) {
+      html += "<tr><td class=\"mono\">" + r.token_id + "</td><td>" + esc(r.network) + "</td>" +
+        "<td><span class=\"pill " + esc(r.verdict) + "\">" + esc(r.verdict.replace("_", " ")) + "</span></td>" +
+        "<td class=\"mono\" title=\"" + esc(r.owner_account || "") + "\">" + esc(shortOwner(r.owner_account)) + "</td>" +
+        "<td>" + esc(evidence(r)) +
+        (r.agent_uri ? "<br><a class=\"mono\" href=\"" + esc(r.agent_uri) + "\" target=\"_blank\" rel=\"noopener\">" + esc(r.agent_uri.length > 60 ? r.agent_uri.slice(0, 60) + "…" : r.agent_uri) + "</a>" : "") +
+        "</td><td class=\"mono\">" + esc((r.checked_at || "").replace("T", " ").replace(/\+00:00$/, "Z")) + "</td></tr>";
+    });
+    if (!rows.length) html = "<tr><td colspan=\"6\" class=\"muted\">No flagged agents match this filter.</td></tr>";
+    body.innerHTML = html;
+    document.getElementById("fCount").textContent =
+      rows.length + " flagged shown (" + shown + " of " + rows.length + " matching)";
+    document.getElementById("moreBtn").classList.toggle("hidden", shown >= rows.length);
+  }
+
+  function load() {
+    Promise.all([
+      fetch("/watchdog/flagged-testnet.json").then(function (r) { return r.json(); }),
+      fetch("/watchdog/flagged-mainnet.json").then(function (r) { return r.json(); })
+    ]).then(function (parts) {
+      all = [];
+      parts.forEach(function (p) {
+        (p.flagged || []).forEach(function (r) { all.push(r); });
+      });
+      all.sort(function (a, b) {
+        if (a.verdict !== b.verdict) return a.verdict < b.verdict ? -1 : 1;
+        return (a.token_id || 0) - (b.token_id || 0);
+      });
+      document.getElementById("flagNote").textContent =
+        all.length + " flagged agents in the latest scans. " +
+        "Copycat: none found on either network — the same card hash under a different owner would appear here first.";
+      render(true);
+    }).catch(function () {
+      document.getElementById("flagBody").innerHTML =
+        "<tr><td colspan=\"6\" class=\"muted\">The flagged-agent data could not be loaded. The summary counts above are still from the latest scan.</td></tr>";
+    });
+  }
+
+  ["fNetwork", "fVerdict"].forEach(function (id) {
+    document.getElementById(id).addEventListener("change", function () { render(true); });
+  });
+  document.getElementById("fSearch").addEventListener("input", function () { render(true); });
+  document.getElementById("moreBtn").addEventListener("click", function () { render(false); });
+  load();
+})();
+</script>
+</body>
+</html>

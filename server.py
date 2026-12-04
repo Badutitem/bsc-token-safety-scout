@@ -9,6 +9,7 @@
    contract <index,subindex> takes the CCD leg instead.)
   GET  /verify.html      -> the one-page verifier (static file, repo root)
   GET  /watchdog.html    -> the Registry Watchdog board (static file)
+  GET  /seere-audit-check[.html] -> same board as /watchdog.html
   GET  /watchdog/api/status -> counts + scanned_at for both networks
   GET  /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>
   GET  /seere-logo.jpg   -> product logo (static file, repo root)
@@ -90,6 +91,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/watchdog.html":
             self._send_file("watchdog.html", "text/html; charset=utf-8")
             return
+        if route in ("/seere-audit-check", "/seere-audit-check.html"):
+            self._send_file("watchdog.html", "text/html; charset=utf-8")
+            return
         if route == "/watchdog/api/status":
             try:
                 self._send_json(200, watchdog_api.status())
@@ -156,6 +160,7 @@ class Handler(BaseHTTPRequestHandler):
                                          "GET /scan?address=0x...",
                                          "GET /verify.html",
                                          "GET /watchdog.html",
+                                         "GET /seere-audit-check",
                                          "GET /watchdog/api/status",
                                          "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
                                          "GET /seere-logo.jpg",

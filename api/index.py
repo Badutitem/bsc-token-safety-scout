@@ -13,6 +13,7 @@ Same behaviour as server.py, exposed as a WSGI app:
                                 from the repo root; Vercel does not serve
                                 static files for this project, so the
                                 function serves it)
+  GET  /seere-audit-check[.html] -> same board as /watchdog.html
   GET  /                     -> service info + routes
 
 Standard library only. The scan logic lives in ../scout.py.
@@ -165,6 +166,11 @@ def app(environ, start_response):
             return _respond(start_response, 405, {"error": "GET only"})
         return _serve_watchdog_page(start_response)
 
+    if path in ("/seere-audit-check", "/seere-audit-check.html"):
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        return _serve_watchdog_page(start_response)
+
     if path == "/watchdog/api/status":
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -193,6 +199,7 @@ def app(environ, start_response):
                        "GET /scan?address=0x...",
                        "GET /verify.html",
                        "GET /watchdog.html",
+                       "GET /seere-audit-check",
                        "GET /watchdog/api/status",
                        "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>"],
         })

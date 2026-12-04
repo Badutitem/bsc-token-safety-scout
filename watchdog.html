@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>seere — Registry Watchdog</title>
+<title>seere — Audit Check</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #0f1115; color: #e6e8ec; line-height: 1.5; }
@@ -144,7 +144,7 @@
   <p class="muted" id="flagNote"></p>
 
   <details>
-    <summary>How this watchdog works (all read-only)</summary>
+    <summary>How seere checks the registry (all read-only)</summary>
     <ol>
       <li><b>Agent list</b> comes from the official Concordium Agent Registry indexer (<span class="mono">agent-registry-indexer.concordium.com</span>), paginated until its total is reached.</li>
       <li><b>Liveness:</b> each agent&rsquo;s <span class="mono">agent_uri</span> is fetched (5&nbsp;s timeout, parallel). A dead link or timeout is &ldquo;unreachable at &lt;check time&gt;&rdquo;, never a pass. Cards embedded as <span class="mono">data:</span> URIs are decoded locally, not fetched.</li>

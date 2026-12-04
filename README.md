@@ -1,10 +1,27 @@
-# BSC Token-Safety Scout
+# seere — one-page badge+token checker + registry watchdog
 
-## Live demo — try it now
+**Live app:** https://bsc-token-safety-scout.vercel.app/verify.html
+**Watchdog board:** https://bsc-token-safety-scout.vercel.app/watchdog.html
+**Public API:** https://bsc-token-safety-scout.vercel.app/watchdog/api/status
 
-**Endpoint: https://bsc-token-safety-scout.vercel.app**
+seere checks an agent before you trust it: is its badge real, is its token
+safe to touch, and is the registry it came from still healthy? Two tools in
+one page:
 
-- Health: [`GET /health`](https://bsc-token-safety-scout.vercel.app/health)
+1. **Badge + token checker** — paste an agent badge or a token address and
+   get a verdict with the evidence behind it.
+2. **Registry watchdog** — a public board that re-scans the whole agent
+   registry on a schedule and publishes what it finds: healthy, unreachable,
+   hash mismatch, copycat. No account, no install, just the board and the API.
+
+Built for the **Concordium × Encode Trusted Agents Hackathon**. Pure Python 3
+standard library: no dependencies, no API keys, runs anywhere Python 3 runs.
+
+## Try it now
+
+- Check a badge: [verify.html](https://bsc-token-safety-scout.vercel.app/verify.html)
+- Watch the registry: [watchdog.html](https://bsc-token-safety-scout.vercel.app/watchdog.html)
+- Raw status: [`GET /watchdog/api/status`](https://bsc-token-safety-scout.vercel.app/watchdog/api/status)
 - Scan a token in your browser (WBNB):
   [`GET /scan?address=0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c`](https://bsc-token-safety-scout.vercel.app/scan?address=0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c)
   → verdict **GO** (verified source, ~$132M pool liquidity)
@@ -18,32 +35,46 @@ curl -X POST https://bsc-token-safety-scout.vercel.app/scan \
 
   → verdict **CAUTION** (real contract, but pool liquidity only ~$2.7K)
 
-Verified live on 2026-11-23: `/health` returns
-`{"status": "ok", "service": "bsc-token-safety-scout"}` and both scan
-examples above return full reports from the hosted deployment.
+## Our own badge
 
----
+seere is itself a registered agent on the Concordium testnet registry:
 
-An autonomous screening agent for BNB Smart Chain (BSC, chain 56) tokens.
-Give it a token contract address and it returns a structured safety report
-with a **GO / CAUTION / BLOCK** verdict and the concrete evidence behind it.
+- **Token 1700**, badge `JyP9Wyvf6eH86fGqyhfK4`, status **Active**
+- Contract: CIS-8004 token, `<12802,0>`
+- Verify it: [CCDScan token page](https://testnet.ccdscan.io/?dcount=1&dentity=token&did=1700&dcontractAddressIndex=12802&dcontractAddressSubIndex=0)
+- Registration transaction: [CCDScan tx c12a9a91…96daa](https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=c12a9a918faae99597858336c9e366fc0d8408ef5861cef9c2f8673c01996daa)
+- Agent card: [agent-card.json](https://raw.githubusercontent.com/Badutitem/bsc-token-safety-scout/main/agent-card.json)
 
-Built for the **Agent Games by zkVerify — Wildcard track** (Security /
-Research category). Pure Python 3 standard library: no dependencies, no
-API keys, runs anywhere Python 3 runs.
+## What the watchdog found
 
-## Why this exists
+Latest full registry scans (each record on the board carries its own
+check time):
 
-A free-mint / airdrop hunter screens dozens of BSC tokens every week, and
-the same questions decide every call: *Is the contract verified? Can this
-actually be sold — is there a real pool? Can the owner mint, pause, or
-blacklist? Is it a honeypot?* This agent automates exactly that checklist,
-cross-checking every claim against at least two independent sources, and
-refusing to call anything safe on evidence it could not actually verify.
+| Registry | Scanned | Healthy | Unreachable | Hash mismatch | Copycat |
+| --- | --- | --- | --- | --- | --- |
+| Concordium testnet (4 Dec 2026, 03:14–04:02 UTC) | 1,722 | 1,005 | 690 | 25 | 0 |
+| Concordium mainnet (3 Dec 2026, 23:32 UTC) | 5,697 | 4,793 | 845 | 59 | 0 |
 
-## The checks
+Notes on reading these numbers:
 
-For a token address, the scout runs five checks (all free public APIs):
+- **Unreachable is an upper bound.** A record can be unreachable because
+  its host is down, its URL is stale, or the check hit a transient network
+  failure. The watchdog re-checks on the next run; a single unreachable
+  result is not proof the agent is gone.
+- **Hash mismatch** means the agent card fetched from the agent's URL does
+  not hash to the hash recorded in the registry — the card changed after
+  registration, or the URL now serves something else.
+- **Copycat 0** on both scans: no two registered agents shared the same
+  card hash in these runs.
+
+## The token scan (multi-chain)
+
+Give the scout a token contract address and it returns a structured safety
+report with a **GO / CAUTION / BLOCK** verdict and the concrete evidence
+behind it. The chain is auto-detected from the address — no chain picker:
+**Ethereum, Base, Arbitrum, BSC, and Concordium (CCD)**.
+
+For each token it runs five checks (all free public APIs):
 
 1. **Sourcify verification** — is the contract source verified
    (exact / partial match) or unverified? When verified, the source is
@@ -52,7 +83,7 @@ For a token address, the scout runs five checks (all free public APIs):
 2. **Pool reality check, twice** — DexScreener **and** GeckoTerminal:
    pool existence, total liquidity (USD), 24h volume. A token's price
    claim only counts if a pool actually exists on at least one source.
-3. **On-chain reads** via a BSC public RPC (`eth_call`): name, symbol,
+3. **On-chain reads** via a public RPC (`eth_call`): name, symbol,
    decimals, total supply, `owner()`, plus an EIP-1967 proxy-slot probe.
 4. **Danger-signal scan** — verified source: regex scan for mint / pause /
    blacklist / settable fee-tax / upgrade functions and owner gating.
@@ -64,7 +95,7 @@ For a token address, the scout runs five checks (all free public APIs):
    take-back-ownership flags. If GoPlus is unreachable, the scan continues
    and the check is reported as *not verified* — never silently passed.
 
-## Verdict rules
+### Verdict rules
 
 - **BLOCK** — GoPlus flags a honeypot; or the contract is unverified AND
   has no pool AND its bytecode carries dangerous owner functions; or one
@@ -80,6 +111,16 @@ For a token address, the scout runs five checks (all free public APIs):
 Every report lists the evidence per check, and any check that could not
 be performed appears in a `not_verified` list. A check that failed is
 never treated as a pass.
+
+### Concordium (CCD) cap — honest limit
+
+A CCD token can **never score GO** from this scout. Concordium has no
+DexScreener / GeckoTerminal pool data and no GoPlus honeypot signal, so
+the two checks that a GO verdict depends on (real pool liquidity, no
+honeypot) cannot run there. CCD scans still report what *can* be verified
+— contract code, owner powers, supply — and cap at **CAUTION**. That is a
+limitation of the available signals, stated up front rather than papered
+over with a GO the evidence does not support.
 
 ## Verifiable receipt
 
@@ -106,9 +147,8 @@ python3 scout.py --verify report.json
 ```
 
 Honest scope: this is a content-integrity receipt, not an on-chain
-attestation. Anchoring these hashes via zkVerify proofs is the roadmap
-(see `SUBMISSION_DRAFT.md`); the receipt format is designed so the hash
-can be anchored without changing the report format.
+attestation. It proves a report was not altered after it was issued; it
+does not by itself prove the scan ran on-chain or when it ran.
 
 ## Run it
 
@@ -166,22 +206,40 @@ Full text + JSON outputs of all three runs, plus a live server test
 - `SUBMISSION_DRAFT.md` — the competition submission text.
 - `SHARE.md` — launch post / thread draft.
 
-## How this maps to the Wildcard judging criteria
+## How this maps to the Concordium judging criteria
 
-- **Useful problem** — token screening is a real, repeated loss point
-  for BSC hunters and traders; this automates the manual checklist.
-- **Working implementation, visible in action** — live endpoint above;
-  judges can scan any BSC token from a browser, no install needed.
-- **Clear explanation** — this README, per-check evidence in every
-  report, and full saved demo runs in `demo/`.
-- **Verifiability (optional plus)** — every report is bound to a
-  Keccak-256 receipt that anyone can recompute (`--verify`); on-chain
-  zkVerify anchoring of the same hash is the stated roadmap.
+- **Technical 30%** — the five-check scanner is live and multi-chain
+  (ETH / Base / Arbitrum / BSC / CCD, auto-detected); the watchdog has
+  run two full registry scans (1,722 testnet + 5,697 mainnet agents) with
+  per-record timestamps published on a public board and API.
+- **Usefulness 25%** — a real, repeated loss point: trusting a badged
+  agent or a token you cannot sell. The checker answers it in one page;
+  the watchdog turns one-off checks into continuous registry health data.
+- **Creativity 20%** — the watchdog angle: instead of checking one agent
+  at a time, it watches the whole registry and publishes the failure
+  modes (unreachable, hash mismatch, copycat) nobody else is counting.
+- **UX 15%** — one page, paste an address, get a verdict with evidence;
+  the board needs no account and no install. The CCD cap is shown, not
+  hidden, so a CAUTION there reads as a limit of the data, not a bug.
+- **Presentation 10%** — this README, per-check evidence in every
+  report, saved demo runs in `demo/`, and a live board with real numbers.
+
+## What seere does NOT do
+
+- **No x402 payments.** Nothing here charges, pays, or gates on payment.
+- **No CIS-8 binding.** The badge is a registry token; seere does not
+  bind agent capabilities, permissions, or identity to it on-chain.
+- **No on-chain enforcement.** The watchdog only observes and publishes:
+  it re-scans the registry, compares card hashes, and puts the results on
+  a public board and API. It cannot revoke, flag, or block an agent
+  on-chain — that authority stays with the registry.
+- **No on-chain audit trail.** Scan receipts are content hashes you can
+  verify offline (`--verify`); they are not anchored on-chain.
 
 ## Limits
 
-- BSC only (chain 56). Public RPCs and free APIs are rate-limited; the
-  scout retries once and degrades to "not verified" instead of guessing.
+- Public RPCs and free APIs are rate-limited; the scout retries once and
+  degrades to "not verified" instead of guessing.
 - Selector/source scans find *known* danger patterns; a clean scan is
   evidence, not a proof of safety. The verdict is a screening aid, not
   financial advice.

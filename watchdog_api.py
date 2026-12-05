@@ -47,6 +47,7 @@ def _summary(network):
             "hash_mismatch": counts.get("hash_mismatch", 0),
             "copycat": counts.get("copycat", 0),
             "near_duplicate": counts.get("near_duplicate", 0),
+            "linked": counts.get("linked", 0),
             "unchecked": counts.get("unchecked", 0),
         },
         "counts_by_status": data.get("counts_by_status", {}),
@@ -54,6 +55,8 @@ def _summary(network):
         "copycat_groups": data.get("copycat_groups", 0),
         "near_duplicate_groups": data.get("near_duplicate_groups", 0),
         "near_duplicate_group_detail": data.get("near_duplicate_group_detail", []),
+        "linked_groups": data.get("linked_groups", 0),
+        "linked_group_detail": data.get("linked_group_detail", []),
     }
 
 

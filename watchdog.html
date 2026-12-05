@@ -50,6 +50,7 @@
   .pill.hash_mismatch { background: #33270a; color: #fbbf24; }
   .pill.copycat { background: #3a1d1d; color: #f87171; }
   .pill.near_duplicate { background: #2a1a3a; color: #c084fc; }
+  .pill.linked { background: #0f2a2a; color: #2dd4bf; }
   .pill.unchecked { background: #232833; color: #9aa3af; }
   button.more { margin-top: 14px; width: 100%; padding: 11px; font-size: .95rem; font-weight: 600; border: 1px solid #3a4150; border-radius: 10px; background: #1d2230; color: #c6cdd8; cursor: pointer; }
   button.more:hover { border-color: #4f7cff; color: #fff; }
@@ -75,7 +76,7 @@
   <p class="sub">seere — every agent on the Concordium Agent Registry, checked live: is its card reachable, does the served card still match the on-chain hash, and is the same card claimed by a different owner? Read-only; nothing here moves funds or asks for keys.</p>
 
   <div class="scanline">
-    <span class="net"><b>Testnet</b> last full scan: <span class="mono">2026-12-05T05:40:02.284638+00:00</span> (2026-12-05 12:40 WIB)</span>
+    <span class="net"><b>Testnet</b> last full scan: <span class="mono">2026-12-05T07:56:13.807500+00:00</span> (2026-12-05 14:56 WIB)</span>
     <span class="net"><b>Mainnet</b> last full scan: <span class="mono">2026-12-04T20:58:44.729041+00:00</span> (2026-12-05 03:58 WIB)</span>
     <span class="muted">A new scan replaces these numbers. Anything below is only as fresh as the scan above.</span>
   </div>
@@ -83,17 +84,18 @@
   <div class="cards">
     <section class="netcard" aria-label="Testnet summary">
       <h3>Testnet</h3>
-      <p class="scanned">Scanned <span class="mono">2026-12-05T05:40:02.284638+00:00</span> &middot; finished 2026-12-05T06:06:04.891090+00:00 &middot; Active 1437 / Revoked 325</p>
+      <p class="scanned">Scanned <span class="mono">2026-12-05T07:56:13.807500+00:00</span> &middot; finished 2026-12-05T08:24:42.478046+00:00 &middot; Active 1441 / Revoked 325</p>
       <div class="grid">
-        <div class="stat"><div class="num">1762</div><div class="lbl">agents checked</div></div>
-        <div class="stat ok"><div class="num">1032</div><div class="lbl">healthy (card OK)</div></div>
-        <div class="stat bad"><div class="num">597</div><div class="lbl">unreachable at check time</div></div>
-        <div class="stat warn"><div class="num">33</div><div class="lbl">hash mismatch</div></div>
+        <div class="stat"><div class="num">1766</div><div class="lbl">agents checked</div></div>
+        <div class="stat ok"><div class="num">1021</div><div class="lbl">healthy (card OK)</div></div>
+        <div class="stat bad"><div class="num">599</div><div class="lbl">unreachable at check time</div></div>
+        <div class="stat warn"><div class="num">34</div><div class="lbl">hash mismatch</div></div>
         <div class="stat zero"><div class="num">0</div><div class="lbl">copycat (0 groups)</div></div>
         <div class="stat"><div class="num">97</div><div class="lbl">near-duplicate (14 groups)</div></div>
+        <div class="stat"><div class="num">12</div><div class="lbl">linked (6 groups)</div></div>
         <div class="stat"><div class="num">3</div><div class="lbl">unchecked</div></div>
       </div>
-      <p class="muted" style="margin:12px 0 0">730 flagged in total (unreachable + hash mismatch + unchecked + copycat + near-duplicate).</p>
+      <p class="muted" style="margin:12px 0 0">745 flagged in total (unreachable + hash mismatch + unchecked + copycat + near-duplicate + linked).</p>
     </section>
     <section class="netcard" aria-label="Mainnet summary">
       <h3>Mainnet</h3>
@@ -105,9 +107,10 @@
         <div class="stat warn"><div class="num">60</div><div class="lbl">hash mismatch</div></div>
         <div class="stat zero"><div class="num">0</div><div class="lbl">copycat (0 groups)</div></div>
         <div class="stat"><div class="num">37</div><div class="lbl">near-duplicate (6 groups)</div></div>
+        <div class="stat"><div class="num">0</div><div class="lbl">linked (0 groups)</div></div>
         <div class="stat"><div class="num">0</div><div class="lbl">unchecked</div></div>
       </div>
-      <p class="muted" style="margin:12px 0 0">775 flagged in total (unreachable + hash mismatch + unchecked + copycat + near-duplicate).</p>
+      <p class="muted" style="margin:12px 0 0">775 flagged in total (unreachable + hash mismatch + unchecked + copycat + near-duplicate + linked).</p>
     </section>
   </div>
 
@@ -115,6 +118,7 @@
     <ul>
       <li><b>Copycat</b> means only this: the same card hash (SHA-256) is registered under two or more <i>different</i> owner accounts. Same-owner re-registration is normal and is never flagged. None found in either network in this scan.</li>
       <li><b>Near-duplicate</b> means only this: two or more agents under <i>different</i> owners share the same card name and near-identical card content (same endpoint, or description similarity &ge; 0.6) — a copy with one byte changed, which the exact-hash check cannot see. It is <i>not</i> an accusation of fraud: the same name + description can also be a legitimate fleet run by two accounts of one project.</li>
+      <li><b>Linked</b> means only this: two or more agents under <i>different</i> owners share the same agent wallet, or the same (card host + card name) — one wallet backing two registry identities, or one look-alike the content check missed. It is <i>not</i> an accusation of fraud: a shared wallet can be one person testing with two accounts, and a shared host + name can be a declared demo.</li>
       <li><b>Hash mismatch</b> means the card served at the agent&rsquo;s URL no longer matches the hash recorded on-chain — the card changed, or the hash was not updated. It is <i>not</i> an accusation of fraud.</li>
       <li><b>Unreachable</b> means the card could not be fetched at the time that agent was checked (see <i>checked at</i> per row). Some of it is transient — at least one agent that failed during the scan answered normally on re-check — so the unreachable total is an <i>upper bound</i>, not a final death count. A re-scan is what tightens it.</li>
       <li><b>Unchecked</b> means the check could not be performed (for example no on-chain hash to compare against). An unperformed check is recorded as unchecked, never as a pass.</li>
@@ -134,6 +138,7 @@
       <option value="hash_mismatch">Hash mismatch</option>
       <option value="copycat">Copycat</option>
       <option value="near_duplicate">Near-duplicate</option>
+      <option value="linked">Linked</option>
       <option value="unchecked">Unchecked</option>
     </select>
     <input type="text" id="fSearch" placeholder="Search token_id or owner…" spellcheck="false" autocomplete="off">
@@ -156,6 +161,7 @@
       <li><b>Hash match:</b> the served card bytes are hashed locally (SHA-256, same method as the badge verifier) and compared to the on-chain <span class="mono">metadata_hash_hex</span>.</li>
       <li><b>Copycat:</b> agents are grouped by on-chain hash; a group is flagged only when the same hash appears under two or more different owners.</li>
       <li><b>Near-duplicate:</b> agents are grouped by card name; a pair under different owners is flagged only when the endpoint matches or the descriptions are near-identical (similarity &ge; 0.6). Same-owner agents are never flagged, and a shared generic name alone (without matching content) is never enough.</li>
+      <li><b>Linked:</b> agents are grouped by agent wallet, and by (card host + card name); a group is flagged only when the same wallet, or the same host + name, appears under two or more different owners — and only for agents the copycat and near-duplicate checks did not already catch. Shared-platform hosts and localhost never link. Registration timing is shown as context per group, never as a verdict.</li>
       <li><b>Refresh:</b> the scan re-runs on a schedule; this page and the API below always serve the newest snapshot. No transactions, no signing, no money moves.</li>
     </ol>
   </details>
@@ -198,6 +204,17 @@
         (nd.name ? "\u201c" + nd.name + "\u201d" : "?") + ", description similarity " +
         (nd.max_desc_jaccard != null ? nd.max_desc_jaccard : "?") +
         (nd.same_endpoint ? ", same endpoint" : "") + ". Not a fraud verdict: a shared name + description can also be a legitimate fleet.";
+    }
+    if (r.verdict === "linked") {
+      var lk = r.linked || {};
+      var lmem = (lk.members || []).map(function (m) { return m.token_id; }).join(", ");
+      var via = [];
+      if (lk.shared_wallet) via.push("same agent wallet");
+      if (lk.same_host_name) via.push("same host + name");
+      return "Linked to token(s) " + (lmem || "?") + " under a different owner — " + (via.join(" and ") || "?") +
+        (lk.shared_hosts && lk.shared_hosts.length ? " (" + lk.shared_hosts.join(", ") + ")" : "") +
+        (lk.span_hours != null ? "; registered " + lk.span_hours + "h apart" : "") +
+        ". Not a fraud verdict: a shared wallet can be one person testing with two accounts.";
     }
     if (r.verdict === "unreachable") {
       var why = r.fetch_error || ("HTTP " + (r.http_status != null ? r.http_status : "?"));
@@ -258,7 +275,8 @@
         all.length + " flagged agents in the latest scans. " +
         "Copycat: " + all.filter(function (r) { return r.verdict === "copycat"; }).length +
         " agent(s); near-duplicate: " + all.filter(function (r) { return r.verdict === "near_duplicate"; }).length +
-        " agent(s) — a near-duplicate shares a name and near-identical card content with an agent under a different owner.";
+        " agent(s); linked: " + all.filter(function (r) { return r.verdict === "linked"; }).length +
+        " agent(s) — a near-duplicate shares a name and near-identical card content with an agent under a different owner; a linked agent shares a wallet, or a host + name, with one.";
       render(true);
     }).catch(function () {
       document.getElementById("flagBody").innerHTML =

@@ -1,0 +1,96 @@
+{
+  "name": "BSC Token-Safety Scout",
+  "description": "Autonomous screening agent for BNB Smart Chain (BSC, chain 56) tokens. Given a token contract address it returns a structured safety report with a GO / CAUTION / BLOCK verdict and the evidence behind it: Sourcify source verification and owner-privilege scan, pool reality check on DexScreener AND GeckoTerminal, on-chain reads via public BSC RPC, danger-signal scan of source or bytecode selectors, and GoPlus honeypot/tax/holder checks. A check that could not be performed is reported as not verified, never silently passed. Registered in the Concordium Agent Registry (CIS-8004), so any counterparty can verify a real, accountable operator stands behind it before paying for a scan over x402.",
+  "url": "https://raw.githubusercontent.com/Badutitem/bsc-token-safety-scout/main/agent-card.json",
+  "version": "1.0.0",
+  "defaultInputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/markdown",
+    "application/json"
+  ],
+  "authentication": {
+    "schemes": []
+  },
+  "skills": [
+    {
+      "id": "scan-token",
+      "name": "Scan BSC token",
+      "description": "Full five-check safety scan of a BSC token contract address (verified source, pool reality on two sources, on-chain reads, danger signals, GoPlus). Returns a GO / CAUTION / BLOCK verdict with per-check evidence and a not_verified list.",
+      "tags": [
+        "bsc",
+        "token",
+        "security",
+        "honeypot",
+        "audit"
+      ]
+    },
+    {
+      "id": "check-pool",
+      "name": "Check pool reality",
+      "description": "Pool existence, liquidity (USD) and 24h volume for a BSC token, cross-checked on DexScreener and GeckoTerminal. A price claim only counts if a pool actually exists.",
+      "tags": [
+        "bsc",
+        "liquidity",
+        "dexscreener",
+        "geckoterminal"
+      ]
+    },
+    {
+      "id": "verify-source",
+      "name": "Verify contract source",
+      "description": "Sourcify verification status (exact / partial / unverified) plus a scan of verified source, or deployed bytecode selectors when unverified, for mint, pause, blacklist, fee-setting and upgrade powers.",
+      "tags": [
+        "sourcify",
+        "source",
+        "bytecode",
+        "owner-powers"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge — on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9Wyvf6eH86fGqyhfK4",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:33M2BQdAdexDFHPJuaPcLP1ZnBVjUnHverfTZwoigJ9GxYRETr"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:33M2BQdAdexDFHPJuaPcLP1ZnBVjUnHverfTZwoigJ9GxYRETr",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "services": {
+            "scan": "https://bsc-token-safety-scout.vercel.app/scan"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash.",
+          "verification": {
+            "service": "Concordium Agent Registry",
+            "verifyUrl": "https://agent-registry-mcp.concordium.com/v1/badge-check/JyP9Wyvf6eH86fGqyhfK4",
+            "mcp": "https://agent-registry-mcp.concordium.com/mcp",
+            "docs": "https://docs.concordium.com/en/mainnet/technical-reference/agent-registry/concordium-badge.html"
+          }
+        }
+      }
+    ]
+  },
+  "provider": {
+    "organization": "0xderus (Badutitem)",
+    "url": "https://github.com/Badutitem/bsc-token-safety-scout"
+  },
+  "documentationUrl": "https://github.com/Badutitem/bsc-token-safety-scout",
+  "registrations": [
+    {
+      "agentId": 1700,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

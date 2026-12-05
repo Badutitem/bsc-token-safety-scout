@@ -140,6 +140,21 @@ def _watchdog_agent(start_response, qs):
     return _respond(start_response, 200, rec)
 
 
+def _watchdog_verdict(start_response, qs):
+    network = (qs.get("network") or [None])[0]
+    token_id = (qs.get("token_id") or [None])[0]
+    badge = (qs.get("badge") or [None])[0]
+    if network not in ("testnet", "mainnet"):
+        return _respond(start_response, 400, {
+            "error": "network must be testnet or mainnet"})
+    try:
+        code, obj = watchdog_api.verdict_response(network, token_id, badge)
+    except OSError as exc:
+        return _respond(start_response, 502, {
+            "error": f"watchdog snapshots unavailable: {exc}"})
+    return _respond(start_response, code, obj)
+
+
 def _scan(start_response, address, chain=None):
     if not address:
         return _respond(start_response, 400, {"error": "missing 'address'"})
@@ -199,6 +214,13 @@ def app(environ, start_response):
         return _watchdog_agent(
             start_response, parse_qs(environ.get("QUERY_STRING", "")))
 
+    if path == "/watchdog/api/verdict":
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        from urllib.parse import parse_qs
+        return _watchdog_verdict(
+            start_response, parse_qs(environ.get("QUERY_STRING", "")))
+
     if path.startswith("/watchdog/") and path.endswith(".json"):
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -218,7 +240,8 @@ def app(environ, start_response):
                        "GET /seere-audit-check",
                        "GET /seere-slides.html",
                        "GET /watchdog/api/status",
-                       "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>"],
+                       "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
+                       "GET /watchdog/api/verdict?network=<testnet|mainnet>&token_id=<n>|badge=<base58>"],
         })
 
     if path == "/scan":

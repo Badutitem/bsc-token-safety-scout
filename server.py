@@ -128,6 +128,23 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, rec)
             return
+        if route == "/watchdog/api/verdict":
+            network = (parse_qs(parsed.query).get("network") or [None])[0]
+            token_id = (parse_qs(parsed.query).get("token_id") or [None])[0]
+            badge = (parse_qs(parsed.query).get("badge") or [None])[0]
+            if network not in ("testnet", "mainnet"):
+                self._send_json(400, {
+                    "error": "network must be testnet or mainnet"})
+                return
+            try:
+                code, obj = watchdog_api.verdict_response(
+                    network, token_id, badge)
+            except OSError as exc:
+                self._send_json(502, {
+                    "error": f"watchdog snapshots unavailable: {exc}"})
+                return
+            self._send_json(code, obj)
+            return
         if route.startswith("/watchdog/") and route.endswith(".json"):
             path = watchdog_api.watchdog_file(route[len("/watchdog/"):])
             if path is None:
@@ -167,6 +184,7 @@ class Handler(BaseHTTPRequestHandler):
                                          "GET /seere-slides.html",
                                          "GET /watchdog/api/status",
                                          "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
+                                         "GET /watchdog/api/verdict?network=<testnet|mainnet>&token_id=<n>|badge=<base58>",
                                          "GET /seere-logo.jpg",
                                          "GET /seere-banner.jpg"]})
 

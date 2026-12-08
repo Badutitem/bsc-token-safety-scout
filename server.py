@@ -12,6 +12,9 @@
   GET  /seere-audit-check[.html] -> same board as /watchdog.html
   GET  /watchdog/api/status -> counts + scanned_at for both networks
   GET  /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>
+  POST /mcp                    -> MCP JSON-RPC 2.0 (initialize,
+                                tools/list, tools/call, ping);
+                                one tool: check_agent_verdict
   GET  /seere-logo.jpg   -> product logo (static file, repo root)
   GET  /seere-banner.jpg -> product banner (static file, repo root)
 
@@ -26,6 +29,7 @@ from urllib.parse import urlparse, parse_qs
 
 import scout
 import watchdog_api
+import mcp_api
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -169,6 +173,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/seere-banner.jpg":
             self._send_file("seere-banner.jpg", "image/jpeg")
             return
+        if route == "/mcp":
+            self._send_json(405, {"error": "POST only"})
+            return
         if route == "/scan":
             address = (parse_qs(parsed.query).get("address") or [None])[0]
             chain = (parse_qs(parsed.query).get("chain") or [None])[0]
@@ -185,11 +192,37 @@ class Handler(BaseHTTPRequestHandler):
                                          "GET /watchdog/api/status",
                                          "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
                                          "GET /watchdog/api/verdict?network=<testnet|mainnet>&token_id=<n>|badge=<base58>",
+                                         "POST /mcp (JSON-RPC 2.0: initialize, tools/list, tools/call, ping)",
                                          "GET /seere-logo.jpg",
                                          "GET /seere-banner.jpg"]})
 
     def do_POST(self):
-        if self._clean_path(self.path) != "/scan":
+        route = self._clean_path(self.path)
+        if route == "/mcp":
+            # MCP JSON-RPC 2.0 over Streamable HTTP. The handler in
+            # mcp_api.py owns the protocol; this only moves bytes.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length)
+            except Exception:
+                self._send_json(400, {
+                    "error": "body must be a JSON-RPC 2.0 request object"})
+                return
+            code, body = mcp_api.handle_request(raw)
+            if body is None:  # notification: accepted, no reply
+                self.send_response(code)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if route != "/scan":
             self._send_json(404, {"error": "not found"})
             return
         try:

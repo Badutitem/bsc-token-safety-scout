@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import scout  # noqa: E402
 import watchdog_api  # noqa: E402
+import mcp_api  # noqa: E402
 
 _STATUS = {
     200: "200 OK",
@@ -155,6 +156,30 @@ def _watchdog_verdict(start_response, qs):
     return _respond(start_response, code, obj)
 
 
+def _mcp(start_response, environ):
+    # MCP JSON-RPC 2.0 over Streamable HTTP (POST /mcp). The handler in
+    # mcp_api.py owns the protocol; this only moves bytes.
+    try:
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+        raw = environ["wsgi.input"].read(length)
+    except Exception:
+        return _respond(start_response, 400, {
+            "error": "body must be a JSON-RPC 2.0 request object"})
+    code, body = mcp_api.handle_request(raw)
+    if body is None:  # notification: accepted, no reply
+        start_response(_STATUS[code], [
+            ("Content-Length", "0"),
+            ("Access-Control-Allow-Origin", "*"),
+        ])
+        return [b""]
+    start_response(_STATUS[code], [
+        ("Content-Type", "application/json"),
+        ("Content-Length", str(len(body))),
+        ("Access-Control-Allow-Origin", "*"),
+    ])
+    return [body]
+
+
 def _scan(start_response, address, chain=None):
     if not address:
         return _respond(start_response, 400, {"error": "missing 'address'"})
@@ -226,6 +251,19 @@ def app(environ, start_response):
             return _respond(start_response, 405, {"error": "GET only"})
         return _serve_watchdog_file(start_response, path[len("/watchdog/"):])
 
+    if path == "/mcp":
+        if method == "POST":
+            return _mcp(start_response, environ)
+        if method == "OPTIONS":
+            start_response("204 No Content", [
+                ("Access-Control-Allow-Origin", "*"),
+                ("Access-Control-Allow-Methods", "POST, OPTIONS"),
+                ("Access-Control-Allow-Headers", "Content-Type"),
+                ("Content-Length", "0"),
+            ])
+            return [b""]
+        return _respond(start_response, 405, {"error": "POST only"})
+
     if path in ("/", "/health"):
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -235,6 +273,7 @@ def app(environ, start_response):
             "routes": ["GET /health",
                        "POST /scan {\"address\": \"0x...\"}",
                        "GET /scan?address=0x...",
+                       "POST /mcp (JSON-RPC 2.0: initialize, tools/list, tools/call, ping)",
                        "GET /verify.html",
                        "GET /watchdog.html",
                        "GET /seere-audit-check",

@@ -227,8 +227,12 @@ Full text + JSON outputs of all three runs, plus a live server test
 ## What seere does NOT do
 
 - **No x402 payments.** Nothing here charges, pays, or gates on payment.
-- **No CIS-8 binding.** The badge is a registry token; seere does not
-  bind agent capabilities, permissions, or identity to it on-chain.
+- **CIS-8 binding: done for our own agent.** Token 1700 carries an
+  external_reference (CIS-8 testnet `<12801,0>`) bound to an EVM key
+  (`eip155:56`, secp256k1, ethereum-personal-sign), registered 9 Dec
+  2026 — verifiable via `agent_of` / `agent_by_external_reference`.
+  The watchdog still does not bind capabilities or permissions to other
+  agents; it only observes and publishes.
 - **No on-chain enforcement.** The watchdog only observes and publishes:
   it re-scans the registry, compares card hashes, and puts the results on
   a public board and API. It cannot revoke, flag, or block an agent

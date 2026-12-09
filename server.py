@@ -101,6 +101,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/seere-slides.html":
             self._send_file("seere-slides.html", "text/html; charset=utf-8")
             return
+        if route == "/cis8-sign.html":
+            self._send_file("cis8-sign.html", "text/html; charset=utf-8")
+            return
         if route == "/watchdog/api/status":
             try:
                 self._send_json(200, watchdog_api.status())
@@ -189,6 +192,7 @@ class Handler(BaseHTTPRequestHandler):
                                          "GET /watchdog.html",
                                          "GET /seere-audit-check",
                                          "GET /seere-slides.html",
+                                         "GET /cis8-sign.html",
                                          "GET /watchdog/api/status",
                                          "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
                                          "GET /watchdog/api/verdict?network=<testnet|mainnet>&token_id=<n>|badge=<base58>",

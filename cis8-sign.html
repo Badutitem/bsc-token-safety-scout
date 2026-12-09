@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>seere — CIS-8 sign (testnet)</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #0d1117; color: #e6edf3; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.sub { color: #8b949e; margin: 0 0 20px; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin: 12px 0; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 5px 4px; vertical-align: top; }
+  td.k { color: #8b949e; width: 150px; }
+  code { font-size: 13px; word-break: break-all; }
+  details { font-size: 13px; color: #8b949e; margin-top: 8px; }
+  details code { color: #c9d1d9; }
+  button { background: #238636; color: #fff; border: 0; border-radius: 6px; padding: 12px 20px; font-size: 15px; cursor: pointer; margin: 4px 8px 4px 0; }
+  button:disabled { background: #30363d; color: #8b949e; cursor: not-allowed; }
+  button.secondary { background: #21262d; border: 1px solid #30363d; }
+  #status { font-size: 14px; margin: 12px 0; min-height: 20px; }
+  #status.err { color: #ff7b72; }
+  #status.ok { color: #3fb950; }
+  textarea { width: 100%; min-height: 76px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 10px; font-size: 13px; box-sizing: border-box; }
+  .warn { background: #3d2a00; border: 1px solid #9e6a03; border-radius: 8px; padding: 12px 16px; font-size: 14px; margin: 12px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>seere — CIS-8 sign</h1>
+  <p class="sub">Concordium testnet &middot; bind an EVM key to agent token 1700. This page sends nothing anywhere. Everything happens in your wallet.</p>
+
+  <div class="warn">This signature only proves you control the EVM key. It moves no funds. Check the bytes below before signing. Never share a seed phrase or private key — this page never asks for one.</div>
+
+  <div class="card">
+    <h2>What you are signing</h2>
+    <table>
+      <tr><td class="k">Domain tag</td><td><code>CIS-8/v1/canonical</code></td></tr>
+      <tr><td class="k">Concordium account</td><td><code>33M2BQdAdexDFHPJuaPcLP1ZnBVjUnHverfTZwoigJ9GxYRETr</code> (owner of token 1700)</td></tr>
+      <tr><td class="k">Network</td><td><code>testnet</code> (genesis <code>4221332d&hellip;</code>)</td></tr>
+      <tr><td class="k">Namespace</td><td><code>eip155:56</code> (BSC)</td></tr>
+      <tr><td class="k">Key type</td><td><code>secp256k1-uncompressed</code></td></tr>
+      <tr><td class="k">Public key</td><td><code>04 3eca7f68&hellip;738b820</code> (65 bytes, OKX wallet <code>0x031A&hellip;3186A</code>)</td></tr>
+      <tr><td class="k">Proof scheme</td><td><code>ethereum-personal-sign</code></td></tr>
+      <tr><td class="k">Bytes</td><td><code>245</code> (wallet wraps as <code>"\x19Ethereum Signed Message:\n245"</code> + bytes)</td></tr>
+    </table>
+    <details>
+      <summary>Full canonical bytes (hex, 245 bytes)</summary>
+      <code id="bytesHex"></code>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>1. Connect wallet</h2>
+    <p style="font-size:14px;color:#8b949e;margin:0 0 12px;">Open this page in the OKX Wallet in-app browser (Discover) or MetaMask. The connected account must be <code>0x031A1e1835454ced442FEcc7c74A62C71f03186A</code>.</p>
+    <button id="connectBtn" type="button">Connect wallet</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Sign the canonical bytes</h2>
+    <button id="signBtn" type="button" disabled>Sign with OKX / MetaMask</button>
+    <p style="font-size:14px;color:#8b949e;">The signature (65 bytes, 0x + r + s + v) appears below. Copy it and paste it back to the chat. That is the only thing that leaves this page.</p>
+    <textarea id="sigOut" readonly placeholder="Signature will appear here after signing."></textarea>
+    <br>
+    <button id="copyBtn" type="button" class="secondary" disabled>Copy signature</button>
+  </div>
+</main>
+<script>
+(function () {
+  var BYTES_HEX = "4349532d382f76312f63616e6f6e6963616c0cb79ab8a4dfdbc829568e127a054614b4b271399d8c883feed053d4cb8be077013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796090000006569703135353a3536090000006569703135353a353616000000736563703235366b312d756e636f6d7072657373656441000000043eca7f68c22b8f5d14a3345c8675a628d9bbb2c42bef0b03a9872874e298eac4e70d62ea45ea5e9f4341f28c63633f71679d8949887b4f6983751b83c738b82016000000657468657265756d2d706572736f6e616c2d7369676e";
+  var EXPECTED = "0x031a1e1835454ced442fecc7c74a62c71f03186a";
+  var provider = null;
+  var account = null;
+  var statusEl = document.getElementById("status");
+  var signBtn = document.getElementById("signBtn");
+  var copyBtn = document.getElementById("copyBtn");
+  var sigOut = document.getElementById("sigOut");
+  document.getElementById("bytesHex").textContent = BYTES_HEX;
+
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg;
+    statusEl.className = isErr ? "err" : "ok";
+  }
+
+  function getProvider() {
+    if (window.okxwallet) return window.okxwallet;
+    if (window.ethereum) return window.ethereum;
+    return null;
+  }
+
+  document.getElementById("connectBtn").addEventListener("click", function () {
+    var p = getProvider();
+    if (!p) {
+      setStatus("No wallet detected. Open this page in the OKX Wallet in-app browser (Discover) or MetaMask.", true);
+      return;
+    }
+    provider = p;
+    p.request({ method: "eth_requestAccounts" }).then(function (accs) {
+      if (!accs || !accs.length) { setStatus("No account returned.", true); return; }
+      account = accs[0];
+      if (account.toLowerCase() !== EXPECTED) {
+        setStatus("Connected account is NOT the target OKX account: " + account + ". Switch to " + EXPECTED + " and do not sign.", true);
+        signBtn.disabled = true;
+        return;
+      }
+      setStatus("Connected: " + account + " — this is the target OKX account.", false);
+      signBtn.disabled = false;
+    }).catch(function (e) {
+      setStatus("Connect failed: " + (e && e.message ? e.message : e), true);
+    });
+  });
+
+  signBtn.addEventListener("click", function () {
+    if (!provider || !account) { setStatus("Connect the wallet first.", true); return; }
+    provider.request({ method: "personal_sign", params: ["0x" + BYTES_HEX, account] }).then(function (sig) {
+      sigOut.value = sig;
+      copyBtn.disabled = false;
+      setStatus("Signed. Copy the signature below and paste it back to the chat.", false);
+    }).catch(function (e) {
+      setStatus("Sign failed: " + (e && e.message ? e.message : e), true);
+    });
+  });
+
+  copyBtn.addEventListener("click", function () {
+    sigOut.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(sigOut.value).catch(function () {});
+    }
+    setStatus("Signature copied.", false);
+  });
+})();
+</script>
+</body>
+</html>

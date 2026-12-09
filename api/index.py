@@ -91,6 +91,19 @@ def _serve_slides(start_response):
         return _respond(start_response, 404, {"error": "not found"})
 
 
+def _serve_cis8_sign(start_response):
+    # CIS-8 signing page: static file next to the slides. The page is
+    # fully client-side (connect wallet + personal_sign); it sends
+    # nothing anywhere. Only used during the CIS-8 binding session.
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "cis8-sign.html")
+    try:
+        with open(path, "rb") as f:
+            return _respond_html(start_response, 200, f.read())
+    except OSError:
+        return _respond(start_response, 404, {"error": "not found"})
+
+
 def _serve_watchdog_file(start_response, name):
     # Board data files (latest/flagged/lookup JSON per network). The
     # allowlist lives in watchdog_api: no traversal, no other files.
@@ -227,6 +240,11 @@ def app(environ, start_response):
             return _respond(start_response, 405, {"error": "GET only"})
         return _serve_slides(start_response)
 
+    if path == "/cis8-sign.html":
+        if method != "GET":
+            return _respond(start_response, 405, {"error": "GET only"})
+        return _serve_cis8_sign(start_response)
+
     if path == "/watchdog/api/status":
         if method != "GET":
             return _respond(start_response, 405, {"error": "GET only"})
@@ -278,6 +296,7 @@ def app(environ, start_response):
                        "GET /watchdog.html",
                        "GET /seere-audit-check",
                        "GET /seere-slides.html",
+                       "GET /cis8-sign.html",
                        "GET /watchdog/api/status",
                        "GET /watchdog/api/agent?network=<testnet|mainnet>&token_id=<n>",
                        "GET /watchdog/api/verdict?network=<testnet|mainnet>&token_id=<n>|badge=<base58>"],

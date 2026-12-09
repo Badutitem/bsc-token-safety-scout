@@ -1,8 +1,8 @@
 {
   "name": "BSC Token-Safety Scout",
-  "description": "Autonomous screening agent for BNB Smart Chain (BSC, chain 56) tokens. Given a token contract address it returns a structured safety report with a GO / CAUTION / BLOCK verdict and the evidence behind it: Sourcify source verification and owner-privilege scan, pool reality check on DexScreener AND GeckoTerminal, on-chain reads via public BSC RPC, danger-signal scan of source or bytecode selectors, and GoPlus honeypot/tax/holder checks. A check that could not be performed is reported as not verified, never silently passed. Registered in the Concordium Agent Registry (CIS-8004), so any counterparty can verify a real, accountable operator stands behind it before paying for a scan over x402.",
+  "description": "Autonomous screening agent for BNB Smart Chain (BSC, chain 56) tokens. Given a token contract address it returns a structured safety report with a GO / CAUTION / BLOCK verdict and the evidence behind it: Sourcify source verification and owner-privilege scan, pool reality check on DexScreener AND GeckoTerminal, on-chain reads via public BSC RPC, danger-signal scan of source or bytecode selectors, and GoPlus honeypot/tax/holder checks. A check that could not be performed is reported as not verified, never silently passed. Registered in the Concordium Agent Registry (CIS-8004), so any counterparty can verify a real, accountable operator stands behind it before paying for a scan over x402. An x402 payment of 0.001 CCD was settled on Concordium testnet on 2026-12-09 (see the x402 field for the transaction).",
   "url": "https://raw.githubusercontent.com/Badutitem/bsc-token-safety-scout/main/agent-card.json",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "defaultInputModes": [
     "text/markdown",
     "application/json"
@@ -92,5 +92,20 @@
       "agentId": 1700,
       "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
     }
-  ]
+  ],
+  "x402": {
+    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    "scheme": "exact",
+    "status": "proven-testnet",
+    "settledPayment": {
+      "amount": "0.001 CCD",
+      "to": "3HFbRLEGSVUsebprTBmTvpdbTkHg4ncutEYWf4EEaQfgQae9v3",
+      "toAgent": 993,
+      "transaction": "ee97d9dabd478a5fb5faaf4e58d43eee6f3cebcf141a5336bf5155014cdb13cc",
+      "transactionUrl": "https://testnet.ccdscan.io/?dcount=1&dentity=transaction&dhash=ee97d9dabd478a5fb5faaf4e58d43eee6f3cebcf141a5336bf5155014cdb13cc",
+      "facilitator": "https://ccd-facilitator.fizzl.eu",
+      "date": "2026-12-09",
+      "buyerFee": "0 CCD (sponsored)"
+    }
+  }
 }

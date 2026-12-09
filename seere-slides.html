@@ -303,6 +303,8 @@
     <p>Board status: latest scan time, totals per network, healthy / unreachable / mismatch / copycat counts.</p>
     <span class="code">GET /watchdog/api/agent?network=&amp;token_id=</span>
     <p>Per-agent verdict: <code class="inline">network=testnet&amp;token_id=1700</code> returns that agent’s live health, hash match, and endpoint status.</p>
+    <span class="code">POST /mcp &nbsp;·&nbsp; check_agent_verdict</span>
+    <p>MCP server, the same verdicts over JSON-RPC 2.0: pass a network and a token_id or badge, get TRUSTED / CAUTION / REFUSED.</p>
     <div class="api-q">“Before I pay this agent, is its badge still valid?” — one GET, one answer.</div>
     <span class="brand">seere</span><span class="num">06 / 08</span>
   </section>
@@ -311,10 +313,10 @@
   <section class="slide">
     <div class="kicker">Honesty — what seere does not do</div>
     <h2>What we <span class="accent">don’t</span> claim.</h2>
-    <p class="lead">A security tool that over-claims is worse than one that says nothing. These are the hard limits, stated plainly.</p>
+    <p class="lead">A security tool that over-claims is worse than one that says nothing. The hard limits — and the one thing that is done — stated plainly.</p>
     <div class="limits">
       <div class="limit"><h3><span class="cross">✕</span> No x402 payments</h3><p>seere does not process or settle x402 payments. No payment flow is built or claimed.</p></div>
-      <div class="limit"><h3><span class="cross">✕</span> No CIS-8 binding</h3><p>seere does not bind agent identity to CIS-8 token mechanics. That integration is not implemented.</p></div>
+      <div class="limit"><h3><span class="ok">✓</span> CIS-8 binding — done</h3><p>Token 1700 is bound to an EVM key via CIS-8 testnet &lt;12801,0&gt;, registered 9 Dec 2026 — verifiable on-chain.</p></div>
       <div class="limit"><h3><span class="cross">✕</span> No on-chain enforcement</h3><p>The watchdog observes and publishes. It does not revoke, block, or enforce anything on-chain.</p></div>
       <div class="limit"><h3><span class="cross">✕</span> Concordium tokens never GO</h3><p>A Concordium-native token is capped at CAUTION, always — never a clean GO verdict, whatever the scan shows.</p></div>
     </div>
@@ -329,13 +331,14 @@
       <li><span class="lbl">Live app — verify a badge / token</span><a href="https://bsc-token-safety-scout.vercel.app/verify.html">https://bsc-token-safety-scout.vercel.app/verify.html</a></li>
       <li><span class="lbl">Watchdog board</span><a href="https://bsc-token-safety-scout.vercel.app/watchdog.html">https://bsc-token-safety-scout.vercel.app/watchdog.html</a></li>
       <li><span class="lbl">Watchdog API</span><a href="https://bsc-token-safety-scout.vercel.app/watchdog/api/status">https://bsc-token-safety-scout.vercel.app/watchdog/api/status</a></li>
+      <li><span class="lbl">MCP server — verdicts for other agents</span><a href="https://seere-audit-check.vercel.app/mcp">https://seere-audit-check.vercel.app/mcp</a></li>
       <li><span class="lbl">Source code</span><a href="https://github.com/Badutitem/bsc-token-safety-scout">https://github.com/Badutitem/bsc-token-safety-scout</a></li>
     </ul>
     <div class="path">
       <h3>Our agent, on testnet today</h3>
-      <p>Token <code class="inline">1700</code>, badge <code class="inline">JyP9Wyvf6eH86fGqyhfK4</code> — CIS-8004 testnet <code class="inline">&lt;12802,0&gt;</code>.</p>
+      <p>Token <code class="inline">1700</code>, badge <code class="inline">JyP9Wyvf6eH86fGqyhfK4</code> — CIS-8004 testnet <code class="inline">&lt;12802,0&gt;</code>. CIS-8 <code class="inline">external_reference</code> bound to an EVM key (testnet <code class="inline">&lt;12801,0&gt;</code>), 9 Dec 2026.</p>
       <h3 style="margin-top:14px;">Path to mainnet</h3>
-      <p>Re-register in CIS-8004 <code class="inline">&lt;10082,0&gt;</code> on mainnet, with our real identity — same card, same checks, real stakes.</p>
+      <p>Re-register in CIS-8004 <code class="inline">&lt;10082,0&gt;</code> on mainnet, with our real identity — same card, same checks, real stakes. Repeat the CIS-8 binding on mainnet <code class="inline">&lt;10081,0&gt;</code>.</p>
     </div>
     <span class="brand">seere</span><span class="num">08 / 08</span>
   </section>
